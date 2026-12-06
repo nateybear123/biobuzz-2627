@@ -31,7 +31,7 @@ import dev.nextftc.robot.triggers.CommandGamepad;
 @NextTeleop(name = "Qual TeleOp", group = "Qualifiers")
 public class QualTeleOp extends NextOpMode {
     private static final double FALLBACK_FLYWHEEL_SPEED = 1500.0; // ticks/s when distance is unknown
-    private static final double INTAKE_SPEED_STEP = 100.0;
+    private static final double INTAKE_SPEED_STEP = 0.1;
     private static final double TURRET_MANUAL_POWER = 0.25;
     private final QualRobot robot;
     private final DriveAim drive;
@@ -120,7 +120,7 @@ public class QualTeleOp extends NextOpMode {
         Telemetry.log("Aim error (deg)", robot.turret.errorDegrees());
         Telemetry.log("Flywheel target/actual", String.format("%.0f / %.0f",
                 robot.flywheel.getGoalVelocity(), robot.flywheel.getCurrentVelocity()));
-        Telemetry.log("Intake target (ticks/s)", robot.intake.getGoalVelocity());
+        Telemetry.log("Intake power", robot.intake.getPower());
         Telemetry.log("Pose", drive.poseSource());
     }
 

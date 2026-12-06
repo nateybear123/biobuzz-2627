@@ -6,9 +6,9 @@ import dev.nextftc.hardware.actuators.NextServo;
 import dev.nextftc.robot.Mechanism;
 
 public class PollenBlocker implements Mechanism {
-    // Placeholder positions: calibrate these for the actual linkage.
-    public static final double OPEN_POSITION = 1.0;
-    public static final double CLOSED_POSITION = 0.0;
+    // Measured with the Pollen Blocker Test.
+    public static final double OPEN_POSITION = 0.10;
+    public static final double CLOSED_POSITION = 0.26;
 
     // Axon MAX servo, used in positional mode.
     // Control Hub servo port 1; Robot Configuration name: pollenBlocker.

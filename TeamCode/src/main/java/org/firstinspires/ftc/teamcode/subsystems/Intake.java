@@ -9,72 +9,72 @@ import dev.nextftc.robot.Mechanism;
 
 public class Intake implements Mechanism {
     // Control Hub motor port 1; Robot Configuration name: intake.
-    // Speeds are encoder ticks/second, matching the previous robot's intake class.
-    public static final double DEFAULT_SPEED = 950.0;
-    /** Speed used to carry balls into the flywheel while the pollen blocker is open. MEASURE. */
+    // No encoder cable: open-loop motor power, 0 to 1 (reverse is negative). Tune on the robot.
+    public static final double DEFAULT_SPEED = 1;
+    /** Power used to carry balls into the flywheel while the pollen blocker is open. TUNE. */
     public static double FEED_SPEED = DEFAULT_SPEED;
     private DcMotorEx motor;
     private boolean feeding;
     private double speed = DEFAULT_SPEED;
-    private double targetVelocity;
+    private double targetPower;
 
     public void initialize(HardwareMap hardwareMap) {
         motor = hardwareMap.get(DcMotorEx.class, "intake");
         motor.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
-        motor.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
+        motor.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
         // TODO: Configure motor direction for this robot.
-        targetVelocity = 0.0;
+        targetPower = 0.0;
         stopImmediately();
     }
 
     // Changes the configured magnitude and updates a running intake without changing direction.
-    public void setSpeed(double ticksPerSecond) {
-        requireSpeed(ticksPerSecond);
-        speed = ticksPerSecond;
+    public void setSpeed(double power) {
+        requireSpeed(power);
+        speed = power;
         if (isOn()) {
-            targetVelocity = Math.copySign(speed, targetVelocity);
+            targetPower = Math.copySign(speed, targetPower);
         }
     }
 
     public double getSpeed() { return speed; }
 
-    public Command changeSpeed(double deltaTicksPerSecond) {
-        if (!Double.isFinite(deltaTicksPerSecond)) {
+    public Command changeSpeed(double deltaPower) {
+        if (!Double.isFinite(deltaPower)) {
             throw new IllegalArgumentException("Speed change must be finite");
         }
-        return instant(() -> setSpeed(Math.max(0.0, speed + deltaTicksPerSecond)));
+        return instant(() -> setSpeed(Math.min(1.0, Math.max(0.0, speed + deltaPower))));
     }
-    public double getGoalVelocity() { return targetVelocity; }
-    public double getCurrentVelocity() { return motor.getVelocity(); }
-    public boolean isOn() { return targetVelocity != 0.0; }
-    public boolean isReversed() { return targetVelocity < 0.0; }
+    /** Power currently commanded, including feeding. */
+    public double getPower() { return feeding ? FEED_SPEED : targetPower; }
+    public boolean isOn() { return targetPower != 0.0; }
+    public boolean isReversed() { return targetPower < 0.0; }
 
     public Command turnOn() {
-        return instant(() -> targetVelocity = speed);
+        return instant(() -> targetPower = speed);
     }
 
-    public Command turnOn(double ticksPerSecond) {
-        requireSpeed(ticksPerSecond);
+    public Command turnOn(double power) {
+        requireSpeed(power);
         return instant(() -> {
-            speed = ticksPerSecond;
-            targetVelocity = speed;
+            speed = power;
+            targetPower = speed;
         });
     }
 
     public Command turnOff() {
-        return instant(() -> targetVelocity = 0.0);
+        return instant(() -> targetPower = 0.0);
     }
 
     // Starts in reverse at the configured speed, even if previously off.
     public Command reverse() {
-        return instant(() -> targetVelocity = -speed);
+        return instant(() -> targetPower = -speed);
     }
 
-    public Command reverse(double ticksPerSecond) {
-        requireSpeed(ticksPerSecond);
+    public Command reverse(double power) {
+        requireSpeed(power);
         return instant(() -> {
-            speed = ticksPerSecond;
-            targetVelocity = -speed;
+            speed = power;
+            targetPower = -speed;
         });
     }
 
@@ -89,19 +89,18 @@ public class Intake implements Mechanism {
 
     @Override
     public void periodic() {
-        motor.setVelocity(feeding ? FEED_SPEED : targetVelocity);
+        motor.setPower(getPower());
     }
 
     public void stopImmediately() {
         feeding = false;
-        targetVelocity = 0.0;
-        motor.setVelocity(0.0);
+        targetPower = 0.0;
         motor.setPower(0.0);
     }
 
     private static void requireSpeed(double speed) {
-        if (!Double.isFinite(speed) || speed < 0.0) {
-            throw new IllegalArgumentException("Intake speed must be finite and nonnegative; use reverse() for reverse");
+        if (!Double.isFinite(speed) || speed < 0.0 || speed > 1.0) {
+            throw new IllegalArgumentException("Intake speed must be between 0 and 1; use reverse() for reverse");
         }
     }
 }

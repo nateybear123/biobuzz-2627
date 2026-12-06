@@ -7,10 +7,10 @@ import dev.nextftc.robot.Mechanism;
 
 public class FlowerIntakePulley implements Mechanism {
     // Flips a paddle down so driving up to a FLOWER knocks its balls out for the intake.
-    // Placeholder positions: calibrate these for the actual string travel.
+    // Measured with the Flower Pulley Test.
     // UP is the stowed position and must keep the robot inside its 18-inch starting size.
-    public static final double DOWN_POSITION = 1.0;
-    public static final double UP_POSITION = 0.0;
+    public static final double DOWN_POSITION = 0.56;
+    public static final double UP_POSITION = 0.16;
     private boolean down;
 
     // Control Hub servo port 0; Robot Configuration name: flowerIntakePulley.

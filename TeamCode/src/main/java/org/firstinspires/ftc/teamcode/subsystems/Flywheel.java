@@ -20,8 +20,8 @@ public class Flywheel implements Mechanism {
 
     public void initialize(HardwareMap hardwareMap) {
         motor = hardwareMap.get(DcMotorEx.class, "flywheel");
-        // Preserved from the previous robot; verify direction on the new hardware.
-        motor.setDirection(DcMotorSimple.Direction.REVERSE);
+        // Verified on the new robot with the Shooter TeleOp (REVERSE spun backwards).
+        motor.setDirection(DcMotorSimple.Direction.FORWARD);
         motor.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.FLOAT);
         motor.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
         stopImmediately();
@@ -91,6 +91,7 @@ public class Flywheel implements Mechanism {
 
     @Override
     public void periodic() {
+        if (motor == null) return; // Not configured (e.g. the no-turret test TeleOp).
         motor.setVelocity(currentGoalVelocity);
     }
 
