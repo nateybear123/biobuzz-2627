@@ -1,5 +1,8 @@
 package org.firstinspires.ftc.teamcode.turret;
 
+import org.firstinspires.ftc.teamcode.config.TurretConfig;
+import org.firstinspires.ftc.teamcode.config.VisionConfig;
+
 import java.util.ArrayDeque;
 import java.util.Iterator;
 import java.util.List;
@@ -66,7 +69,7 @@ public final class GoalTracker {
     /** Driver choice. Blocks automatic switching for MANUAL_HOLD_S. */
     public void select(boolean audienceCell, double now) {
         setTarget(audienceCell);
-        manualHoldUntil = now + AimConfig.MANUAL_HOLD_S;
+        manualHoldUntil = now + VisionConfig.MANUAL_HOLD_S;
     }
 
     private void setTarget(boolean audienceCell) {
@@ -102,7 +105,7 @@ public final class GoalTracker {
             turretRate = (turret - prev.turret) / (t - prev.t);
         }
         history.addLast(new Sample(t, x, y, heading, turret, headingRate, turretRate));
-        while (history.size() > 2 && history.peekFirst().t < t - AimConfig.POSE_HISTORY_S) history.removeFirst();
+        while (history.size() > 2 && history.peekFirst().t < t - VisionConfig.POSE_HISTORY_S) history.removeFirst();
     }
 
     /** Process a fresh frame if there is one (null otherwise), then age the correction. */
@@ -118,8 +121,8 @@ public final class GoalTracker {
     }
 
     private void decay(double now) {
-        if (Double.isFinite(lastDecay) && !locked(now) && AimConfig.CORRECTION_HALF_LIFE_S > 0) {
-            double factor = Math.pow(0.5, (now - lastDecay) / AimConfig.CORRECTION_HALF_LIFE_S);
+        if (Double.isFinite(lastDecay) && !locked(now) && VisionConfig.CORRECTION_HALF_LIFE_S > 0) {
+            double factor = Math.pow(0.5, (now - lastDecay) / VisionConfig.CORRECTION_HALF_LIFE_S);
             correctionX *= factor;
             correctionY *= factor;
         }
@@ -141,14 +144,14 @@ public final class GoalTracker {
         if (selected.lowered()) { lastFrameNote = "Selected CELL reads lowered"; return; }
         if (selected.raised()) selectedRaisedAt = now;
         // One tag cannot tell raised from lowered, and a wrong guess shifts the center ~13 in.
-        if (selected.tagCount < 2 && !(now - selectedRaisedAt <= AimConfig.SINGLE_TAG_TRUST_S)) {
+        if (selected.tagCount < 2 && !(now - selectedRaisedAt <= VisionConfig.SINGLE_TAG_TRUST_S)) {
             lastFrameNote = "One tag, CELL not recently seen raised";
             return;
         }
 
         Sample s = at(frame.captureTime);
         if (s == null || !Double.isFinite(s.turret)) { lastFrameNote = "No pose/turret history"; return; }
-        double maxRate = Math.toRadians(AimConfig.MAX_FUSION_RATE_DEG);
+        double maxRate = Math.toRadians(VisionConfig.MAX_FUSION_RATE_DEG);
         if (!(Math.abs(s.headingRate) <= maxRate) || !(Math.abs(s.turretRate) <= maxRate)) {
             lastFrameNote = "Spinning too fast to trust frame";
             return;
@@ -161,30 +164,30 @@ public final class GoalTracker {
         double errorX = AimConfig.goalX(audience, true) - observedX;
         double errorY = AimConfig.goalY() - observedY;
 
-        if (Math.hypot(errorX - correctionX, errorY - correctionY) > AimConfig.REJECT_INNOVATION) {
-            if (pendingCount == 0 || Math.hypot(errorX - pendingX, errorY - pendingY) > AimConfig.REJECT_INNOVATION / 2) {
+        if (Math.hypot(errorX - correctionX, errorY - correctionY) > VisionConfig.REJECT_INNOVATION) {
+            if (pendingCount == 0 || Math.hypot(errorX - pendingX, errorY - pendingY) > VisionConfig.REJECT_INNOVATION / 2) {
                 pendingX = errorX;
                 pendingY = errorY;
                 pendingCount = 1;
             } else {
                 pendingCount++;
             }
-            if (pendingCount < AimConfig.JUMP_CONFIRM_FRAMES) {
+            if (pendingCount < VisionConfig.JUMP_CONFIRM_FRAMES) {
                 lastFrameNote = "Large disagreement, confirming";
                 return;
             }
             correctionX = errorX;
             correctionY = errorY;
         } else {
-            double gain = AimConfig.FUSION_GAIN * (selected.tagCount >= 2 ? 1 : AimConfig.SINGLE_TAG_GAIN_SCALE);
+            double gain = VisionConfig.FUSION_GAIN * (selected.tagCount >= 2 ? 1 : VisionConfig.SINGLE_TAG_GAIN_SCALE);
             correctionX += gain * (errorX - correctionX);
             correctionY += gain * (errorY - correctionY);
         }
         pendingCount = 0;
         double size = Math.hypot(correctionX, correctionY);
-        if (size > AimConfig.MAX_CORRECTION) {
-            correctionX *= AimConfig.MAX_CORRECTION / size;
-            correctionY *= AimConfig.MAX_CORRECTION / size;
+        if (size > VisionConfig.MAX_CORRECTION) {
+            correctionX *= VisionConfig.MAX_CORRECTION / size;
+            correctionY *= VisionConfig.MAX_CORRECTION / size;
         }
         lastAccepted = now;
         lastFrameNote = "Accepted (" + selected.tagCount + " tags)";
@@ -196,17 +199,17 @@ public final class GoalTracker {
         boolean evidence = (selected != null && selected.lowered()) || (other != null && other.raised() && !selectedRaised);
         if (selectedRaised) candidateSince = Double.NaN;
         if (!evidence) {
-            if (Double.isFinite(candidateSince) && now - lastEvidence > AimConfig.SWITCH_CONFIRM_S) candidateSince = Double.NaN;
+            if (Double.isFinite(candidateSince) && now - lastEvidence > VisionConfig.SWITCH_CONFIRM_S) candidateSince = Double.NaN;
             return false;
         }
         // Evidence must be continuous: a stale candidate from long ago starts over.
-        if (Double.isFinite(candidateSince) && now - lastEvidence > AimConfig.SWITCH_CONFIRM_S) candidateSince = Double.NaN;
+        if (Double.isFinite(candidateSince) && now - lastEvidence > VisionConfig.SWITCH_CONFIRM_S) candidateSince = Double.NaN;
         lastEvidence = now;
         if (now < manualHoldUntil || now < autoHoldUntil) return false;
         if (!Double.isFinite(candidateSince)) { candidateSince = now; return false; }
-        if (now - candidateSince < AimConfig.SWITCH_CONFIRM_S) return false;
+        if (now - candidateSince < VisionConfig.SWITCH_CONFIRM_S) return false;
         setTarget(!audience);
-        autoHoldUntil = now + AimConfig.AUTO_HOLD_S;
+        autoHoldUntil = now + VisionConfig.AUTO_HOLD_S;
         autoSwitches++;
         return true;
     }
@@ -241,7 +244,7 @@ public final class GoalTracker {
 
     /** Turret angle relative to robot forward that points at the selected CELL. */
     public double bearing(double x, double y, double heading) {
-        return OdometryAim.bearing(x, y, heading, targetX(), targetY()) + Math.toRadians(AimConfig.AIM_TRIM_DEG);
+        return OdometryAim.bearing(x, y, heading, targetX(), targetY()) + Math.toRadians(TurretConfig.AIM_TRIM_DEG);
     }
 
     public double distance(double x, double y, double heading) {
@@ -249,7 +252,7 @@ public final class GoalTracker {
     }
 
     public boolean locked(double now) {
-        return Double.isFinite(lastAccepted) && now - lastAccepted <= AimConfig.LOCK_TIMEOUT_S;
+        return Double.isFinite(lastAccepted) && now - lastAccepted <= VisionConfig.LOCK_TIMEOUT_S;
     }
 
     public double correctionX() { return correctionX; }

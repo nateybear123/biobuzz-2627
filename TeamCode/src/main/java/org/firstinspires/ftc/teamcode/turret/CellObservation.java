@@ -1,5 +1,7 @@
 package org.firstinspires.ftc.teamcode.turret;
 
+import org.firstinspires.ftc.teamcode.config.VisionConfig;
+
 import java.util.ArrayList;
 import java.util.List;
 
@@ -30,23 +32,23 @@ public final class CellObservation {
 
         /** True if the reading says this CELL is the raised, scorable one. */
         public boolean raised() {
-            return orientation == (AimConfig.UPRIGHT_MEANS_RAISED ? Orientation.UPRIGHT : Orientation.INVERTED);
+            return orientation == (VisionConfig.UPRIGHT_MEANS_RAISED ? Orientation.UPRIGHT : Orientation.INVERTED);
         }
 
         public boolean lowered() {
-            return orientation == (AimConfig.UPRIGHT_MEANS_RAISED ? Orientation.INVERTED : Orientation.UPRIGHT);
+            return orientation == (VisionConfig.UPRIGHT_MEANS_RAISED ? Orientation.INVERTED : Orientation.UPRIGHT);
         }
     }
 
     /** Camera-space tag position to turret frame {forward, left, up}, inches. */
     public static double[] toTurret(TagSample tag) {
         double f = tag.forward, l = -tag.right, u = -tag.down;
-        double pitch = Math.toRadians(AimConfig.CAMERA_PITCH_DEG);
-        double yaw = Math.toRadians(AimConfig.CAMERA_YAW_DEG);
+        double pitch = Math.toRadians(VisionConfig.CAMERA_PITCH_DEG);
+        double yaw = Math.toRadians(VisionConfig.CAMERA_YAW_DEG);
         double levelF = f * Math.cos(pitch) - u * Math.sin(pitch);
         double levelU = f * Math.sin(pitch) + u * Math.cos(pitch);
-        double turretF = levelF * Math.cos(yaw) - l * Math.sin(yaw) + AimConfig.CAMERA_FORWARD;
-        double turretL = levelF * Math.sin(yaw) + l * Math.cos(yaw) + AimConfig.CAMERA_LEFT;
+        double turretF = levelF * Math.cos(yaw) - l * Math.sin(yaw) + VisionConfig.CAMERA_FORWARD;
+        double turretL = levelF * Math.sin(yaw) + l * Math.cos(yaw) + VisionConfig.CAMERA_LEFT;
         return new double[]{turretF, turretL, levelU};
     }
 
@@ -59,7 +61,7 @@ public final class CellObservation {
             if (member < 0 || member > 3 || seen[member]) continue;
             double range = Math.sqrt(tag.right * tag.right + tag.down * tag.down + tag.forward * tag.forward);
             if (!Double.isFinite(range) || tag.forward <= 0
-                    || range < AimConfig.MIN_TAG_RANGE || range > AimConfig.MAX_TAG_RANGE) continue;
+                    || range < VisionConfig.MIN_TAG_RANGE || range > VisionConfig.MAX_TAG_RANGE) continue;
             seen[member] = true;
             used.add(tag);
         }
@@ -109,7 +111,7 @@ public final class CellObservation {
             for (int j = i + 1; j < tags.size(); j++) {
                 TagSample a = tags.get(i), b = tags.get(j);
                 double dtx = b.txDeg - a.txDeg;
-                if (!Double.isFinite(dtx) || Math.abs(dtx) < AimConfig.UPRIGHT_MIN_TX_DEG) continue;
+                if (!Double.isFinite(dtx) || Math.abs(dtx) < VisionConfig.UPRIGHT_MIN_TX_DEG) continue;
                 if (dtx * (b.id - a.id) > 0) upright++; else inverted++;
             }
         }

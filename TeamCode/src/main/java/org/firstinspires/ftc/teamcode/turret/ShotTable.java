@@ -1,26 +1,18 @@
 package org.firstinspires.ftc.teamcode.turret;
 
+import org.firstinspires.ftc.teamcode.config.ShooterConfig;
+
 import java.util.Arrays;
 
 /**
  * Flywheel velocity (encoder ticks per second) for a horizontal distance from the turret pivot to
  * the CELL opening (inches). Linear interpolation between points, clamped at both ends.
- *
- * PLACEHOLDER POINTS. Run the "Shot Tuning" OpMode, record a velocity that scores from 4-6
- * distances across your shooting range, and replace these.
+ * The points are ShooterConfig.SHOT_TABLE, read on every call.
  */
 public final class ShotTable {
     private ShotTable() { }
 
-    public static double[][] POINTS = {
-            {36, 1300},
-            {60, 1500},
-            {84, 1700},
-            {108, 1900},
-            {132, 2100},
-    };
-
-    public static double velocityFor(double distance) { return interpolate(POINTS, distance); }
+    public static double velocityFor(double distance) { return interpolate(ShooterConfig.SHOT_TABLE, distance); }
 
     public static double interpolate(double[][] points, double distance) {
         if (points == null || points.length == 0 || !Double.isFinite(distance)) return Double.NaN;

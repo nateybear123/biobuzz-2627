@@ -6,7 +6,7 @@ import com.qualcomm.robotcore.hardware.Servo;
 import com.qualcomm.robotcore.util.Range;
 
 /**
- * Pollen blocker calibration: find the real OPEN_POSITION and CLOSED_POSITION.
+ * Pollen blocker calibration: find the real TransferConfig BLOCKER_OPEN_POSITION and BLOCKER_CLOSED_POSITION.
  * The servo does not move until a button is pressed after PLAY.
  *
  * Gamepad1: D-pad up/down +/-0.01, bumpers +/-0.05, A = CLOSED, Y = OPEN,

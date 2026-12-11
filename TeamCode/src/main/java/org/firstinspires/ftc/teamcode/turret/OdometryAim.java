@@ -1,15 +1,17 @@
 package org.firstinspires.ftc.teamcode.turret;
 
+import org.firstinspires.ftc.teamcode.config.TurretConfig;
+
 /** Pure geometry: robot pose plus a goal point gives a turret angle and a distance. */
 public final class OdometryAim {
     private OdometryAim() { }
 
     public static double pivotX(double x, double heading) {
-        return x + AimConfig.PIVOT_FORWARD * Math.cos(heading) - AimConfig.PIVOT_LEFT * Math.sin(heading);
+        return x + TurretConfig.PIVOT_FORWARD * Math.cos(heading) - TurretConfig.PIVOT_LEFT * Math.sin(heading);
     }
 
     public static double pivotY(double y, double heading) {
-        return y + AimConfig.PIVOT_FORWARD * Math.sin(heading) + AimConfig.PIVOT_LEFT * Math.cos(heading);
+        return y + TurretConfig.PIVOT_FORWARD * Math.sin(heading) + TurretConfig.PIVOT_LEFT * Math.cos(heading);
     }
 
     /** Turret angle relative to robot forward (CCW positive) that points at the goal, or NaN. */
@@ -31,7 +33,7 @@ public final class OdometryAim {
 
     /** Pick the equivalent angle inside the cable limits closest to the current angle, or NaN. */
     public static double reachable(double desired, double current) {
-        double min = AimConfig.minAngle(), max = AimConfig.maxAngle();
+        double min = TurretConfig.minAngle(), max = TurretConfig.maxAngle();
         if (!Double.isFinite(desired) || !Double.isFinite(current)
                 || !Double.isFinite(min) || !Double.isFinite(max)) return Double.NaN;
         double turn = 2 * Math.PI;

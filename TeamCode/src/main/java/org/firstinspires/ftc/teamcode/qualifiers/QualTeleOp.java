@@ -1,5 +1,9 @@
 package org.firstinspires.ftc.teamcode.qualifiers;
 
+import org.firstinspires.ftc.teamcode.config.ShooterConfig;
+import org.firstinspires.ftc.teamcode.config.TurretConfig;
+import org.firstinspires.ftc.teamcode.dashboard.PidTelemetry;
+import org.firstinspires.ftc.teamcode.dashboard.SlothboardTelemetry;
 import org.firstinspires.ftc.teamcode.subsystems.Turret;
 import org.firstinspires.ftc.teamcode.turret.AimConfig;
 import org.firstinspires.ftc.teamcode.turret.ShotGate;
@@ -30,9 +34,6 @@ import dev.nextftc.robot.triggers.CommandGamepad;
  */
 @NextTeleop(name = "Qual TeleOp", group = "Qualifiers")
 public class QualTeleOp extends NextOpMode {
-    private static final double FALLBACK_FLYWHEEL_SPEED = 1500.0; // ticks/s when distance is unknown
-    private static final double INTAKE_SPEED_STEP = 0.1;
-    private static final double TURRET_MANUAL_POWER = 0.25;
     private final QualRobot robot;
     private final DriveAim drive;
     private final ShotGate gate = new ShotGate();
@@ -41,6 +42,7 @@ public class QualTeleOp extends NextOpMode {
     // NextFTC constructs this when INIT is pressed and injects the robot.
     public QualTeleOp(QualRobot robot) {
         super(robot, BulkReadHook.INSTANCE);
+        SlothboardTelemetry.install(); // Telemetry.log also goes to Slothboard.
         this.robot = robot;
         robot.initialize(hardwareMap);
         drive = new DriveAim(hardwareMap);
@@ -73,8 +75,8 @@ public class QualTeleOp extends NextOpMode {
         operator.a().onTrue(robot.intake.turnOn());
         operator.b().onTrue(robot.intake.turnOff());
         operator.x().onTrue(robot.intake.reverse());
-        operator.dpadUp().onTrue(robot.intake.changeSpeed(INTAKE_SPEED_STEP));
-        operator.dpadDown().onTrue(robot.intake.changeSpeed(-INTAKE_SPEED_STEP));
+        operator.dpadUp().onTrue(robot.intake.increaseSpeed());
+        operator.dpadDown().onTrue(robot.intake.decreaseSpeed());
 
         operator.rightBumper().onTrue(robot.flywheel.instant(() -> autoFlywheel = true));
         operator.leftBumper().onTrue(robot.flywheel.instant(() -> {
@@ -94,14 +96,14 @@ public class QualTeleOp extends NextOpMode {
         drive.drive(gamepad1);
         if (gamepad2.left_stick_button) robot.turret.confirmForwardZero(); // Only if not homed.
         double input = gamepad2.right_stick_x;
-        drive.aim(robot.turret, Math.abs(input) < 0.1 ? 0 : -input * TURRET_MANUAL_POWER, gamepad2.back);
+        drive.aim(robot.turret, Math.abs(input) < 0.1 ? 0 : -input * TurretConfig.MANUAL_POWER, gamepad2.back);
 
         boolean shoot = gamepad2.right_trigger > 0.5;
         boolean forceOpen = gamepad2.left_trigger > 0.5;
         if (shoot) autoFlywheel = true;
         if (autoFlywheel) {
             double velocity = ShotTable.velocityFor(robot.turret.distanceToGoal());
-            robot.flywheel.setTargetVelocity(Double.isFinite(velocity) ? velocity : FALLBACK_FLYWHEEL_SPEED);
+            robot.flywheel.setTargetVelocity(Double.isFinite(velocity) ? velocity : ShooterConfig.FALLBACK_VELOCITY);
         }
         boolean ready = robot.turret.readyToShoot(robot.flywheel);
         robot.pollenBlocker.setOpen(gate.update(System.nanoTime() / 1e9, shoot, forceOpen, ready));
@@ -122,6 +124,7 @@ public class QualTeleOp extends NextOpMode {
                 robot.flywheel.getGoalVelocity(), robot.flywheel.getCurrentVelocity()));
         Telemetry.log("Intake power", robot.intake.getPower());
         Telemetry.log("Pose", drive.poseSource());
+        PidTelemetry.log(robot);
     }
 
     @Override

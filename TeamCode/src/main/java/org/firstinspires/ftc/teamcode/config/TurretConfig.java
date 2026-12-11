@@ -1,0 +1,60 @@
+package org.firstinspires.ftc.teamcode.config;
+
+import com.acmerobotics.dashboard.config.Config;
+
+/**
+ * Turret mechanics and the position controller ({@code TurretAxis.aim}). Read every loop, so
+ * Slothboard edits apply immediately, except REVERSE_MOTOR (applied when an OpMode starts).
+ *
+ * Angles a person types end in _DEG; positive is counterclockwise. Zero is barrel at robot forward.
+ * Values marked MEASURE are placeholders; NaN limits keep the turret from moving.
+ */
+@Config("Turret")
+public final class TurretConfig {
+    private TurretConfig() { }
+
+    // ---------------------------------------------------------------- Mechanics
+    /** MEASURE: turret pivot position relative to the robot pose reference point, inches. */
+    public static double PIVOT_FORWARD = 0, PIVOT_LEFT = 0;
+    /** goBILDA 435 RPM (384.5 ticks/rev) through a nominal 25:7 reduction. MEASURE one full turn. */
+    public static double TICKS_PER_TURN = 384.5 * 25.0 / 7.0;
+    /**
+     * Makes positive power (and, together with it, increasing ticks) turn the turret
+     * counterclockwise. It flips both at once, so it cannot fix an encoder that disagrees with the
+     * motor; that needs rewiring. Applied when the OpMode initializes.
+     */
+    public static boolean REVERSE_MOTOR = false;
+    /** MEASURE: cable-safe travel, with margin. */
+    public static double MIN_ANGLE_DEG = Double.NaN, MAX_ANGLE_DEG = Double.NaN;
+
+    // ---------------------------------------------------------------- Controller
+    /** Power per radian of error. */
+    public static double KP = 0.8;
+    /** Static friction feedforward, faded in over TOLERANCE_DEG so it cannot chatter. */
+    public static double KS = 0.05;
+    /** Power per rad/s of target rate. About 1 / (turret free speed in rad/s). */
+    public static double KV = 0.07;
+    /** Power limit for closed-loop and manual control. */
+    public static double MAX_POWER = 1;
+    public static double TOLERANCE_DEG = 1.0;
+    /** Aim error allowed for {@code readyToShoot}. */
+    public static double READY_TOLERANCE_DEG = 2.0;
+    /** Constant bearing trim, positive = counterclockwise. Use only after the geometry is right. */
+    public static double AIM_TRIM_DEG = 0;
+    /** Operator right-stick power at full deflection (still capped by MAX_POWER). */
+    public static double MANUAL_POWER = 1;
+
+    // ---------------------------------------------------------------- Derived helpers
+    public static double minAngle() { return Math.toRadians(MIN_ANGLE_DEG); }
+    public static double maxAngle() { return Math.toRadians(MAX_ANGLE_DEG); }
+    public static double tolerance() { return Math.toRadians(TOLERANCE_DEG); }
+
+    /** True when the turret may move under closed-loop or manual control. */
+    public static boolean calibrated() {
+        return Double.isFinite(TICKS_PER_TURN) && TICKS_PER_TURN > 0
+                && Double.isFinite(MIN_ANGLE_DEG) && Double.isFinite(MAX_ANGLE_DEG)
+                && MIN_ANGLE_DEG <= 0 && MAX_ANGLE_DEG >= 0 && MIN_ANGLE_DEG < MAX_ANGLE_DEG
+                && Double.isFinite(KP) && KP > 0
+                && Double.isFinite(MAX_POWER) && MAX_POWER > 0 && MAX_POWER <= 1;
+    }
+}

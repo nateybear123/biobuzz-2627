@@ -1,5 +1,8 @@
 package org.firstinspires.ftc.teamcode.turret;
 
+import org.firstinspires.ftc.teamcode.config.TurretConfig;
+import org.firstinspires.ftc.teamcode.config.TurretHomingConfig;
+
 import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.DcMotorSimple;
@@ -23,6 +26,7 @@ public final class TurretAxis {
     private int zero;
     private boolean homed;
     private double lastError = Double.NaN;
+    private double power;
     private String status = "Not homed";
 
     // Re-home-on-pass edge tracking.
@@ -32,15 +36,15 @@ public final class TurretAxis {
     public TurretAxis(HardwareMap map) {
         motor = map.get(DcMotorEx.class, "turret");
         motor.setPower(0);
-        motor.setDirection(AimConfig.REVERSE_MOTOR ? DcMotorSimple.Direction.REVERSE : DcMotorSimple.Direction.FORWARD);
+        motor.setDirection(TurretConfig.REVERSE_MOTOR ? DcMotorSimple.Direction.REVERSE : DcMotorSimple.Direction.FORWARD);
         motor.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
         motor.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
         homeSwitch = map.tryGet(DigitalChannel.class, "turretHome");
         if (homeSwitch != null) homeSwitch.setMode(DigitalChannel.Mode.INPUT);
         lastSwitch = switchActive();
 
-        boolean verifiable = homeSwitch == null || AimConfig.HOME_WINDOW_TICKS > 0;
-        if (AimConfig.KEEP_HOME_BETWEEN_OPMODES && savedHomed && verifiable) {
+        boolean verifiable = homeSwitch == null || TurretHomingConfig.HOME_WINDOW_TICKS > 0;
+        if (TurretHomingConfig.KEEP_HOME_BETWEEN_OPMODES && savedHomed && verifiable) {
             zero = savedZero;
             homed = true;
             status = "Kept home from previous OpMode";
@@ -57,13 +61,15 @@ public final class TurretAxis {
     public boolean hasHomeSwitch() { return homeSwitch != null; }
 
     public boolean switchActive() {
-        return homeSwitch != null && (homeSwitch.getState() != AimConfig.HOME_SWITCH_ACTIVE_LOW);
+        return homeSwitch != null && (homeSwitch.getState() != TurretHomingConfig.HOME_SWITCH_ACTIVE_LOW);
     }
 
     public boolean homed() { return homed; }
     public int ticks() { return motor.getCurrentPosition(); }
-    public double angle() { return (ticks() - zero) * 2 * Math.PI / AimConfig.TICKS_PER_TURN; }
+    public double angle() { return (ticks() - zero) * 2 * Math.PI / TurretConfig.TICKS_PER_TURN; }
     public double lastError() { return lastError; }
+    /** Last power sent to the turret motor. */
+    public double power() { return power; }
     public String status() { return homingActive() ? homing.message() : status; }
 
     /** Why the turret will not move yet; keeps a homing failure visible on telemetry. */
@@ -74,7 +80,7 @@ public final class TurretAxis {
     }
 
     private static double angleToTicks(double radians) {
-        return radians / (2 * Math.PI) * AimConfig.TICKS_PER_TURN;
+        return radians / (2 * Math.PI) * TurretConfig.TICKS_PER_TURN;
     }
 
     private void setZero(int newZero) {
@@ -86,11 +92,11 @@ public final class TurretAxis {
 
     /** Only checkable once HOME_WINDOW_TICKS is measured; otherwise trusted. */
     private boolean switchAgreesWithZero() {
-        if (homeSwitch == null || AimConfig.HOME_WINDOW_TICKS <= 0) return true;
-        double fromMiddle = Math.abs(ticks() - (zero + angleToTicks(Math.toRadians(AimConfig.HOME_SWITCH_ANGLE_DEG))));
-        double half = AimConfig.HOME_WINDOW_TICKS / 2;
-        if (switchActive()) return fromMiddle <= half * (1 + AimConfig.HOME_WINDOW_TOLERANCE) + 2;
-        return fromMiddle >= half * (1 - AimConfig.HOME_WINDOW_TOLERANCE) - 2;
+        if (homeSwitch == null || TurretHomingConfig.HOME_WINDOW_TICKS <= 0) return true;
+        double fromMiddle = Math.abs(ticks() - (zero + angleToTicks(Math.toRadians(TurretHomingConfig.HOME_SWITCH_ANGLE_DEG))));
+        double half = TurretHomingConfig.HOME_WINDOW_TICKS / 2;
+        if (switchActive()) return fromMiddle <= half * (1 + TurretHomingConfig.HOME_WINDOW_TOLERANCE) + 2;
+        return fromMiddle >= half * (1 - TurretHomingConfig.HOME_WINDOW_TOLERANCE) - 2;
     }
 
     // ---------------------------------------------------------------- Zeroing
@@ -109,10 +115,10 @@ public final class TurretAxis {
      */
     public boolean startHoming(double now) {
         if (homeSwitch == null) { status = "No turretHome switch configured"; return false; }
-        if (homed && AimConfig.calibrated()) {
+        if (homed && TurretConfig.calibrated()) {
             // Re-home: stay inside the known cable limits.
             homing.start(now, ticks(), switchActive(),
-                    zero + angleToTicks(AimConfig.minAngle()), zero + angleToTicks(AimConfig.maxAngle()));
+                    zero + angleToTicks(TurretConfig.minAngle()), zero + angleToTicks(TurretConfig.maxAngle()));
         } else {
             homing.start(now, ticks(), switchActive());
         }
@@ -130,33 +136,50 @@ public final class TurretAxis {
         if (!homingActive()) return;
         double power = homing.update(now, ticks(), switchActive());
         if (homing.state() == HomingRoutine.State.DONE) {
-            setZero((int) Math.round(homing.middleTicks() - angleToTicks(Math.toRadians(AimConfig.HOME_SWITCH_ANGLE_DEG))));
+            setZero((int) Math.round(homing.middleTicks() - angleToTicks(Math.toRadians(TurretHomingConfig.HOME_SWITCH_ANGLE_DEG))));
             stop();
             status = homing.message();
         } else if (homing.state() == HomingRoutine.State.FAILED) {
             stop();
             status = homing.message();
         } else {
-            motor.setPower(Math.max(-AimConfig.HOME_POWER, Math.min(AimConfig.HOME_POWER, power)));
+            setPower(Math.max(-TurretHomingConfig.HOME_POWER, Math.min(TurretHomingConfig.HOME_POWER, power)));
         }
     }
 
     // ---------------------------------------------------------------- Motion
 
-    public void stop() { motor.setPower(0); }
+    public void stop() { setPower(0); }
+
+    private void setPower(double value) {
+        power = value;
+        motor.setPower(value);
+    }
 
     /** Open-loop power with soft limits. Refuses to move until homed and calibrated. */
     public void manual(double power) {
         trackSwitchPass();
-        if (!homed || !AimConfig.calibrated() || !Double.isFinite(power)) {
+        if (!homed || !TurretConfig.calibrated() || !Double.isFinite(power)) {
             stop();
-            status = !homed ? notHomedReason() : "Needs calibration (AimConfig limits)";
+            status = !homed ? notHomedReason() : "Needs calibration (TurretConfig limits)";
             return;
         }
         double angle = angle();
-        if ((angle <= AimConfig.minAngle() && power < 0) || (angle >= AimConfig.maxAngle() && power > 0)) power = 0;
-        motor.setPower(Math.max(-AimConfig.MAX_POWER, Math.min(AimConfig.MAX_POWER, power)));
+        if ((angle <= TurretConfig.minAngle() && power < 0) || (angle >= TurretConfig.maxAngle() && power > 0)) power = 0;
+        setPower(Math.max(-TurretConfig.MAX_POWER, Math.min(TurretConfig.MAX_POWER, power)));
         status = "Manual";
+    }
+
+    /**
+     * Bench testing only (turret off the robot). Same as {@link #manual} once homed and calibrated.
+     * Before that it applies the power with NO soft limits, still capped at MAX_POWER, so the
+     * turret can be turned to measure TICKS_PER_TURN and the cable limits. Never use on the robot.
+     */
+    public void benchPower(double power) {
+        if (homed && TurretConfig.calibrated()) { manual(power); return; }
+        double cap = Double.isFinite(TurretConfig.MAX_POWER) ? Math.max(0, Math.min(1, TurretConfig.MAX_POWER)) : 0;
+        setPower(Double.isFinite(power) ? Math.max(-cap, Math.min(cap, power)) : 0);
+        status = power == 0 ? "Bench: no soft limits (not homed/calibrated)" : "Bench manual, NO SOFT LIMITS";
     }
 
     /**
@@ -164,10 +187,10 @@ public final class TurretAxis {
      * desired angle is moving, rad/s; pass minus the robot's turn rate.
      */
     public void aim(double desired, double targetRate) {
-        if (!homed || !AimConfig.calibrated()) {
+        if (!homed || !TurretConfig.calibrated()) {
             stop();
             lastError = Double.NaN;
-            status = !homed ? notHomedReason() : "Needs calibration (AimConfig limits)";
+            status = !homed ? notHomedReason() : "Needs calibration (TurretConfig limits)";
             return;
         }
         double target = OdometryAim.reachable(desired, angle());
@@ -178,10 +201,10 @@ public final class TurretAxis {
             return;
         }
         double error = target - angle();
-        double tolerance = AimConfig.tolerance();
-        double feedforward = Double.isFinite(targetRate) ? AimConfig.KV * targetRate : 0;
-        double power = AimConfig.KP * error
-                + AimConfig.KS * Math.max(-1, Math.min(1, error / tolerance))
+        double tolerance = TurretConfig.tolerance();
+        double feedforward = Double.isFinite(targetRate) ? TurretConfig.KV * targetRate : 0;
+        double power = TurretConfig.KP * error
+                + TurretConfig.KS * Math.max(-1, Math.min(1, error / tolerance))
                 + feedforward;
         manual(power);
         lastError = error;
@@ -194,11 +217,11 @@ public final class TurretAxis {
         boolean active = switchActive();
         int now = ticks();
         if (active && !lastSwitch) passEnterTicks = now;
-        if (!active && lastSwitch && homed && AimConfig.REHOME_ON_PASS && AimConfig.HOME_WINDOW_TICKS > 0) {
+        if (!active && lastSwitch && homed && TurretHomingConfig.REHOME_ON_PASS && TurretHomingConfig.HOME_WINDOW_TICKS > 0) {
             double width = Math.abs(now - passEnterTicks);
-            if (Math.abs(width - AimConfig.HOME_WINDOW_TICKS) <= AimConfig.HOME_WINDOW_TOLERANCE * AimConfig.HOME_WINDOW_TICKS) {
+            if (Math.abs(width - TurretHomingConfig.HOME_WINDOW_TICKS) <= TurretHomingConfig.HOME_WINDOW_TOLERANCE * TurretHomingConfig.HOME_WINDOW_TICKS) {
                 double middle = (passEnterTicks + now) / 2.0;
-                setZero((int) Math.round(middle - angleToTicks(Math.toRadians(AimConfig.HOME_SWITCH_ANGLE_DEG))));
+                setZero((int) Math.round(middle - angleToTicks(Math.toRadians(TurretHomingConfig.HOME_SWITCH_ANGLE_DEG))));
             }
         }
         lastSwitch = active;

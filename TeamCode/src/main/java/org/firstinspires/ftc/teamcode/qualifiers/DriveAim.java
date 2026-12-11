@@ -7,6 +7,9 @@ import com.pedropathing.math.Pose;
 import com.qualcomm.robotcore.hardware.Gamepad;
 import com.qualcomm.robotcore.hardware.HardwareMap;
 
+import org.firstinspires.ftc.teamcode.config.DriveConfig;
+import org.firstinspires.ftc.teamcode.dashboard.PedroDrawing;
+import org.firstinspires.ftc.teamcode.dashboard.PoseHistory;
 import org.firstinspires.ftc.teamcode.pedro.Constants;
 import org.firstinspires.ftc.teamcode.pedro.PoseStorage;
 import org.firstinspires.ftc.teamcode.subsystems.Turret;
@@ -20,9 +23,12 @@ import org.firstinspires.ftc.teamcode.turret.FieldFrame;
 public final class DriveAim {
     private final Follower follower;
     private final String error;
+    private final PoseHistory history = new PoseHistory();
     private boolean poseSeeded;
     private String poseSource = "None";
     private boolean lastSelect, lastReset, lastAtStart, poseResetPending;
+    // Last stick commands after DriveConfig scaling and acceleration limiting.
+    private double lastForward, lastStrafe, lastTurn, lastDriveTime = Double.NaN;
 
     public DriveAim(HardwareMap hardwareMap) {
         Follower created = null;
@@ -67,6 +73,7 @@ public final class DriveAim {
         lastAtStart = atStart;
         // Localizer only: follower.update() would also command the drivetrain.
         if (follower != null) follower.localizer.update();
+        draw();
     }
 
     /** Use the pose left by AUTO if there is one, otherwise the configured start pose. */
@@ -106,7 +113,16 @@ public final class DriveAim {
         lastReset = reset;
 
         // Pedro: +strafe is left and +turn is counterclockwise; gamepad X axes are + to the right.
-        double forward = -driver.left_stick_y, strafe = -driver.left_stick_x, turn = -driver.right_stick_x;
+        double forward = -driver.left_stick_y * DriveConfig.DRIVE_SPEED;
+        double strafe = -driver.left_stick_x * DriveConfig.DRIVE_SPEED;
+        double turn = -driver.right_stick_x * DriveConfig.TURN_SPEED;
+        double now = System.nanoTime() / 1e9;
+        double maxStep = DriveConfig.MAX_ACCEL > 0 && Double.isFinite(lastDriveTime)
+                ? DriveConfig.MAX_ACCEL * (now - lastDriveTime) : Double.POSITIVE_INFINITY;
+        forward = lastForward = slew(lastForward, forward, maxStep);
+        strafe = lastStrafe = slew(lastStrafe, strafe, maxStep);
+        turn = lastTurn = slew(lastTurn, turn, maxStep);
+        lastDriveTime = now;
         // Direction "away from my wall" in the Pedro frame: +Y in FTC for red, -Y for blue.
         double away = FieldFrame.pedroHeading(AimConfig.BLUE_ALLIANCE ? -Math.PI / 2 : Math.PI / 2);
         // Without a known start heading, field-centric would point "forward" anywhere: drive robot-centric.
@@ -114,6 +130,18 @@ public final class DriveAim {
         DrivePowers powers = ManualDrive.fieldCentric(forward, strafe, turn, frameHeading);
         follower.manual(powers);
         follower.update();
+        draw();
+    }
+
+    /** Move from {@code last} toward {@code target} by at most {@code maxStep}. */
+    private static double slew(double last, double target, double maxStep) {
+        if (!Double.isFinite(target)) return 0;
+        return last + Math.max(-maxStep, Math.min(maxStep, target - last));
+    }
+
+    /** Slothboard field: robot, heading, trail and any path being followed. Needs a known pose. */
+    private void draw() {
+        if (follower != null && poseSeeded) PedroDrawing.drawFollower(follower, history);
     }
 
     /** Hand the current pose to the turret. Without a seeded pose the turret only takes manual input. */

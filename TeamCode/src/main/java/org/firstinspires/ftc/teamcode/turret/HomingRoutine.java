@@ -1,5 +1,8 @@
 package org.firstinspires.ftc.teamcode.turret;
 
+import org.firstinspires.ftc.teamcode.config.TurretConfig;
+import org.firstinspires.ftc.teamcode.config.TurretHomingConfig;
+
 /**
  * Finds the turret's magnetic limit switch by sweeping slowly, with no hardware dependency.
  *
@@ -34,9 +37,9 @@ public final class HomingRoutine {
     public void start(double now, int ticks, boolean switchActive) {
         state = State.SEARCHING;
         message = "Searching for home switch";
-        dir = AimConfig.HOME_SEARCH_DIRECTION >= 0 ? 1 : -1;
+        dir = TurretHomingConfig.HOME_SEARCH_DIRECTION >= 0 ? 1 : -1;
         startTicks = ticks;
-        rangeTicks = (int) Math.round(AimConfig.HOME_SEARCH_RANGE_DEG / 360.0 * AimConfig.TICKS_PER_TURN);
+        rangeTicks = (int) Math.round(TurretHomingConfig.HOME_SEARCH_RANGE_DEG / 360.0 * TurretConfig.TICKS_PER_TURN);
         legStartTicks = ticks;
         leaving = switchActive;
         reversed = false;
@@ -53,19 +56,19 @@ public final class HomingRoutine {
     /** Returns the motor power to apply this loop; 0 once finished. */
     public double update(double now, int ticks, boolean switchActive) {
         if (state != State.SEARCHING) return 0;
-        if (now - startTime > AimConfig.HOME_TIMEOUT_S) return fail("Timed out");
-        if (Math.abs(ticks - stallTicks) >= AimConfig.HOME_STALL_TICKS) {
+        if (now - startTime > TurretHomingConfig.HOME_TIMEOUT_S) return fail("Timed out");
+        if (Math.abs(ticks - stallTicks) >= TurretHomingConfig.HOME_STALL_TICKS) {
             stallTicks = ticks;
             stallSince = now;
-        } else if (now - stallSince > AimConfig.HOME_STALL_S) {
+        } else if (now - stallSince > TurretHomingConfig.HOME_STALL_S) {
             return fail("Stalled: check direction, power and cable limits");
         }
 
         // Encoder must move the way the power pushes, or the sweep could run into the cables.
-        if (dir * (ticks - legStartTicks) < -WRONG_WAY_DEG / 360.0 * AimConfig.TICKS_PER_TURN) {
+        if (dir * (ticks - legStartTicks) < -WRONG_WAY_DEG / 360.0 * TurretConfig.TICKS_PER_TURN) {
             return fail("Turret moved opposite to power: check REVERSE_MOTOR and encoder wiring");
         }
-        if (Math.abs(ticks - startTicks) > rangeTicks * 1.25 + Math.max(0, AimConfig.HOME_WINDOW_TICKS)) {
+        if (Math.abs(ticks - startTicks) > rangeTicks * 1.25 + Math.max(0, TurretHomingConfig.HOME_WINDOW_TICKS)) {
             return fail("Travelled past the search range");
         }
 
@@ -79,14 +82,14 @@ public final class HomingRoutine {
                 legStartTicks = ticks;
                 wasActive = false;
             }
-            return dir * AimConfig.HOME_POWER;
+            return dir * TurretHomingConfig.HOME_POWER;
         }
 
         if (switchActive && !wasActive) enterTicks = ticks;
         if (!switchActive && wasActive && Double.isFinite(enterTicks)) {
             double width = Math.abs(ticks - enterTicks);
-            double expected = AimConfig.HOME_WINDOW_TICKS;
-            if (expected > 0 && Math.abs(width - expected) > AimConfig.HOME_WINDOW_TOLERANCE * expected) {
+            double expected = TurretHomingConfig.HOME_WINDOW_TICKS;
+            if (expected > 0 && Math.abs(width - expected) > TurretHomingConfig.HOME_WINDOW_TOLERANCE * expected) {
                 return fail(String.format("Switch window %.0f ticks, expected %.0f", width, expected));
             }
             middleTicks = (enterTicks + ticks) / 2.0;
@@ -105,7 +108,7 @@ public final class HomingRoutine {
             legStartTicks = ticks;
             enterTicks = Double.NaN;
         }
-        return dir * AimConfig.HOME_POWER;
+        return dir * TurretHomingConfig.HOME_POWER;
     }
 
     private double fail(String why) {

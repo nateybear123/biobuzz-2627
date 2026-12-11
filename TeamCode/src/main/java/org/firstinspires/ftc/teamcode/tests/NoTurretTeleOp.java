@@ -23,11 +23,10 @@ import dev.nextftc.robot.triggers.CommandGamepad;
  *   Left stick drive, right stick X turn (robot-centric).
  *   A/B/X intake on/off/reverse, D-pad up/down intake power.
  *   Y = toggle pollen blocker open/closed. Right bumper = flower pulley down/up.
- *   Hold right trigger = FEED: blocker opens and the intake runs at FEED_SPEED; both stop on release.
+ *   Hold right trigger = FEED: blocker opens and the intake runs at TransferConfig.FEED_SPEED; both stop on release.
  */
 @NextTeleop(name = "No-Turret TeleOp", group = "Tests")
 public class NoTurretTeleOp extends NextOpMode {
-    private static final double INTAKE_SPEED_STEP = 0.1;
     private final QualRobot robot;
     private DcMotor frontLeft, frontRight, backLeft, backRight;
     private String driveError;
@@ -81,8 +80,8 @@ public class NoTurretTeleOp extends NextOpMode {
         operator.a().onTrue(robot.intake.turnOn());
         operator.b().onTrue(robot.intake.turnOff());
         operator.x().onTrue(robot.intake.reverse());
-        operator.dpadUp().onTrue(robot.intake.changeSpeed(INTAKE_SPEED_STEP));
-        operator.dpadDown().onTrue(robot.intake.changeSpeed(-INTAKE_SPEED_STEP));
+        operator.dpadUp().onTrue(robot.intake.increaseSpeed());
+        operator.dpadDown().onTrue(robot.intake.decreaseSpeed());
         operator.y().onTrue(robot.pollenBlocker.instant(() -> blockerOpen = !blockerOpen));
     }
 

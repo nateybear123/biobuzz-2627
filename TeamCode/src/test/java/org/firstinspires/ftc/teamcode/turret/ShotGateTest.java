@@ -1,5 +1,7 @@
 package org.firstinspires.ftc.teamcode.turret;
 
+import org.firstinspires.ftc.teamcode.config.TransferConfig;
+
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
@@ -10,8 +12,8 @@ public class ShotGateTest {
     private ShotGate gate;
 
     @Before public void setUp() {
-        ShotGate.RECHECK_BETWEEN_SHOTS = false;
-        ShotGate.MIN_OPEN_S = 0.3;
+        TransferConfig.RECHECK_BETWEEN_SHOTS = false;
+        TransferConfig.MIN_OPEN_S = 0.3;
         gate = new ShotGate();
     }
 
@@ -28,7 +30,7 @@ public class ShotGateTest {
     }
 
     @Test public void recheckClosesBetweenShotsAfterMinimumOpenTime() {
-        ShotGate.RECHECK_BETWEEN_SHOTS = true;
+        TransferConfig.RECHECK_BETWEEN_SHOTS = true;
         gate.update(0, true, false, true);
         assertTrue(gate.update(0.1, true, false, false));  // Too soon to close.
         assertFalse(gate.update(0.4, true, false, false));

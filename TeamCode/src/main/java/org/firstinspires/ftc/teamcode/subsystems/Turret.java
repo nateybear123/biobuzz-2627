@@ -1,5 +1,8 @@
 package org.firstinspires.ftc.teamcode.subsystems;
 
+import org.firstinspires.ftc.teamcode.config.TurretConfig;
+import org.firstinspires.ftc.teamcode.config.VisionConfig;
+
 import com.pedropathing.ivy.Command;
 import com.qualcomm.hardware.limelightvision.LLResult;
 import com.qualcomm.hardware.limelightvision.LLResultTypes.FiducialResult;
@@ -42,11 +45,11 @@ public class Turret implements Mechanism {
         camera = map.tryGet(Limelight3A.class, "limelight");
         if (camera != null) {
             // Start once; switching pipelines and starting costs hundreds of milliseconds.
-            camera.pipelineSwitch(AimConfig.PIPELINE);
+            camera.pipelineSwitch(VisionConfig.PIPELINE);
             camera.setPollRateHz(100);
             camera.start();
         }
-        mode = camera != null && AimConfig.CAMERA_CALIBRATED ? Mode.ODOMETRY_AND_CAMERA : Mode.ODOMETRY;
+        mode = camera != null && VisionConfig.CAMERA_CALIBRATED ? Mode.ODOMETRY_AND_CAMERA : Mode.ODOMETRY;
         lastFrameStamp = Double.NaN;
         resetTarget();
     }
@@ -95,8 +98,8 @@ public class Turret implements Mechanism {
     private GoalTracker.Frame readFrame(double now) {
         if (camera == null) return null;
         LLResult result = camera.getLatestResult();
-        if (result == null || !result.isValid() || result.getPipelineIndex() != AimConfig.PIPELINE
-                || result.getStaleness() > AimConfig.MAX_FRAME_AGE_MS) return null;
+        if (result == null || !result.isValid() || result.getPipelineIndex() != VisionConfig.PIPELINE
+                || result.getStaleness() > VisionConfig.MAX_FRAME_AGE_MS) return null;
         double stamp = result.getTimestamp();
         if (stamp == lastFrameStamp) return null; // Same frame as last loop.
         lastFrameStamp = stamp;
@@ -119,12 +122,12 @@ public class Turret implements Mechanism {
 
     public Command setModeCommand(Mode requested) { return instant(() -> setMode(requested)); }
 
-    /** Camera mode is refused until AimConfig.CAMERA_CALIBRATED; tips are still detected. */
+    /** Camera mode is refused until VisionConfig.CAMERA_CALIBRATED; tips are still detected. */
     public void setMode(Mode requested) { setMode(requested, false); }
 
     /** {@code allowUncalibrated}: only for the vision test OpMode while calibrating. */
     public void setMode(Mode requested, boolean allowUncalibrated) {
-        boolean camOk = camera != null && (AimConfig.CAMERA_CALIBRATED || allowUncalibrated);
+        boolean camOk = camera != null && (VisionConfig.CAMERA_CALIBRATED || allowUncalibrated);
         mode = requested == Mode.ODOMETRY_AND_CAMERA && !camOk ? Mode.ODOMETRY : requested;
         axis.stop();
     }
@@ -175,10 +178,13 @@ public class Turret implements Mechanism {
     public double angleDegrees() { return axis.homed() ? Math.toDegrees(axis.angle()) : Double.NaN; }
     public double desiredDegrees() { return Math.toDegrees(desired); }
     public double errorDegrees() { return Math.toDegrees(axis.lastError()); }
+    /** Angle the controller is driving to this loop (desired, moved inside the cable limits). */
+    public double targetDegrees() { return angleDegrees() + errorDegrees(); }
+    public double motorPower() { return axis == null ? 0 : axis.power(); }
 
     public boolean aligned() {
         double error = axis.lastError();
-        return aiming && Double.isFinite(error) && Math.abs(error) <= Math.toRadians(AimConfig.READY_TOLERANCE_DEG);
+        return aiming && Double.isFinite(error) && Math.abs(error) <= Math.toRadians(TurretConfig.READY_TOLERANCE_DEG);
     }
 
     public boolean readyToShoot(Flywheel flywheel) {

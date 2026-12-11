@@ -1,5 +1,7 @@
 package org.firstinspires.ftc.teamcode.turret;
 
+import org.firstinspires.ftc.teamcode.config.TransferConfig;
+
 /**
  * Decides when the pollen blocker opens. It stays closed until the operator holds SHOOT and the
  * robot is ready (turret aimed and flywheel at speed). Once open it stays open until SHOOT is
@@ -8,12 +10,7 @@ package org.firstinspires.ftc.teamcode.turret;
  * FORCE opens it regardless, for when aiming is not calibrated yet or something reads wrong.
  */
 public final class ShotGate {
-    /**
-     * If true, the blocker closes again whenever the robot stops being ready (for example the
-     * flywheel slowing after a shot), but only after it has been open MIN_OPEN_S.
-     */
-    public static boolean RECHECK_BETWEEN_SHOTS = false;
-    public static double MIN_OPEN_S = 0.3;
+    // Tuning: TransferConfig.RECHECK_BETWEEN_SHOTS and MIN_OPEN_S.
 
     private boolean open;
     private double openedAt = Double.NaN;
@@ -23,7 +20,7 @@ public final class ShotGate {
         if (forceHeld) return setOpen(true, now);
         if (!shootHeld) return setOpen(false, now);
         if (!open) return setOpen(ready, now);
-        if (RECHECK_BETWEEN_SHOTS && !ready && now - openedAt >= MIN_OPEN_S) return setOpen(false, now);
+        if (TransferConfig.RECHECK_BETWEEN_SHOTS && !ready && now - openedAt >= TransferConfig.MIN_OPEN_S) return setOpen(false, now);
         return true;
     }
 

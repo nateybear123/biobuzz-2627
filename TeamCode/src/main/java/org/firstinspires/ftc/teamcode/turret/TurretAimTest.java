@@ -1,5 +1,7 @@
 package org.firstinspires.ftc.teamcode.turret;
 
+import org.firstinspires.ftc.teamcode.config.TurretConfig;
+
 import com.pedropathing.localization.Localizer;
 import com.pedropathing.math.Pose;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
@@ -59,7 +61,7 @@ public abstract class TurretAimTest extends OpMode {
         telemetry.addData("Turret", turret.status());
         telemetry.addData("Alliance", AimConfig.BLUE_ALLIANCE ? "BLUE" : "RED");
         telemetry.addData("Calibrated / homed / switch", "%s / %s / %s",
-                AimConfig.calibrated(), turret.homed(), turret.hasHomeSwitch());
+                TurretConfig.calibrated(), turret.homed(), turret.hasHomeSwitch());
         telemetry.addData("Pose", seeded ? "Start pose set" : "Set AimConfig start pose");
         if (localizerError != null) telemetry.addData("Pinpoint", localizerError);
         if (useCamera() && !turret.cameraAvailable()) telemetry.addData("Limelight", "Not found: name it 'limelight'");
@@ -78,7 +80,7 @@ public abstract class TurretAimTest extends OpMode {
         lastStart = gamepad2.start;
         if (gamepad2.left_stick_button) turret.confirmForwardZero();
 
-        double manual = Math.abs(gamepad2.right_stick_x) > 0.1 ? -gamepad2.right_stick_x * 0.25 : 0;
+        double manual = Math.abs(gamepad2.right_stick_x) > 0.1 ? -gamepad2.right_stick_x * TurretConfig.MANUAL_POWER : 0;
         if (localizer != null && seeded) {
             localizer.update();
             Pose pose = localizer.pose();

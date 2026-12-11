@@ -6,7 +6,7 @@ import com.qualcomm.robotcore.hardware.Servo;
 import com.qualcomm.robotcore.util.Range;
 
 /**
- * Flower intake pulley calibration: find the real UP_POSITION and DOWN_POSITION.
+ * Flower intake pulley calibration: find the real IntakeConfig FLOWER_UP_POSITION and FLOWER_DOWN_POSITION.
  * The servo does not move until a button is pressed after PLAY.
  *
  * Gamepad1: D-pad up/down +/-0.01, bumpers +/-0.05, A = DOWN, Y = UP,

@@ -1,5 +1,7 @@
 package org.firstinspires.ftc.teamcode.turret;
 
+import org.firstinspires.ftc.teamcode.config.TurretHomingConfig;
+
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 
@@ -80,9 +82,9 @@ public class HomingRoutineTest {
     }
 
     @Test public void rejectsWrongWindowWidth() {
-        AimConfig.HOME_WINDOW_TICKS = 100;
+        TurretHomingConfig.HOME_WINDOW_TICKS = 100;
         assertEquals(HomingRoutine.State.FAILED, run(0, 100, 140, false));
-        AimConfig.HOME_WINDOW_TICKS = 40;
+        TurretHomingConfig.HOME_WINDOW_TICKS = 40;
         assertEquals(HomingRoutine.State.DONE, run(0, 100, 140, false));
     }
 }

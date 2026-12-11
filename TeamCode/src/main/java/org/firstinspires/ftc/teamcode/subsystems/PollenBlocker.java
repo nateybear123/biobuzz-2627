@@ -2,13 +2,13 @@ package org.firstinspires.ftc.teamcode.subsystems;
 
 import com.pedropathing.ivy.Command;
 
+import org.firstinspires.ftc.teamcode.config.TransferConfig;
+
 import dev.nextftc.hardware.actuators.NextServo;
 import dev.nextftc.robot.Mechanism;
 
 public class PollenBlocker implements Mechanism {
-    // Measured with the Pollen Blocker Test.
-    public static final double OPEN_POSITION = 0.10;
-    public static final double CLOSED_POSITION = 0.26;
+    // Positions: TransferConfig.BLOCKER_OPEN_POSITION / BLOCKER_CLOSED_POSITION.
 
     // Axon MAX servo, used in positional mode.
     // Control Hub servo port 1; Robot Configuration name: pollenBlocker.
@@ -18,7 +18,7 @@ public class PollenBlocker implements Mechanism {
 
     public PollenBlocker() {
         // TODO: Set direction and PWM range to match the Axon MAX's programmed setup.
-        // TODO: Measure and update OPEN_POSITION and CLOSED_POSITION.
+        // TODO: Measure and update the positions in TransferConfig.
     }
 
     public void initialize() {
@@ -32,9 +32,14 @@ public class PollenBlocker implements Mechanism {
         servo.setPosition(position);
     }
 
-    /** Direct control for the shot gate; NextServo only sends a new position when it changes. */
+    /**
+     * Direct control for the shot gate, called every loop, so Slothboard edits apply at once.
+     * NextServo only sends a new position when it changes. A position outside 0..1 typed on
+     * Slothboard is ignored instead of stopping the OpMode.
+     */
     public void setOpen(boolean open) {
-        setPosition(open ? OPEN_POSITION : CLOSED_POSITION);
+        double position = open ? TransferConfig.BLOCKER_OPEN_POSITION : TransferConfig.BLOCKER_CLOSED_POSITION;
+        if (Double.isFinite(position) && position >= 0.0 && position <= 1.0) servo.setPosition(position);
     }
 
     // Completes when the target is sent; it does not wait for physical movement.
@@ -43,10 +48,10 @@ public class PollenBlocker implements Mechanism {
     }
 
     public Command open() {
-        return moveTo(OPEN_POSITION);
+        return instant(() -> setOpen(true));
     }
 
     public Command close() {
-        return moveTo(CLOSED_POSITION);
+        return instant(() -> setOpen(false));
     }
 }

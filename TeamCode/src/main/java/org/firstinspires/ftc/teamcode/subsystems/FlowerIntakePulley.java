@@ -2,16 +2,16 @@ package org.firstinspires.ftc.teamcode.subsystems;
 
 import com.pedropathing.ivy.Command;
 
+import org.firstinspires.ftc.teamcode.config.IntakeConfig;
+
 import dev.nextftc.hardware.actuators.NextServo;
 import dev.nextftc.robot.Mechanism;
 
 public class FlowerIntakePulley implements Mechanism {
     // Flips a paddle down so driving up to a FLOWER knocks its balls out for the intake.
-    // Measured with the Flower Pulley Test.
+    // Positions: IntakeConfig.FLOWER_DOWN_POSITION / FLOWER_UP_POSITION.
     // UP is the stowed position and must keep the robot inside its 18-inch starting size.
-    public static final double DOWN_POSITION = 0.56;
-    public static final double UP_POSITION = 0.16;
-    private boolean down;
+    private boolean down, commanded;
 
     // Control Hub servo port 0; Robot Configuration name: flowerIntakePulley.
     // Assumes a five-turn POSITIONAL servo, not continuous rotation.
@@ -21,12 +21,13 @@ public class FlowerIntakePulley implements Mechanism {
 
     public FlowerIntakePulley() {
         // TODO: Set direction and PWM range for the actual servo model.
-        // TODO: Measure usable string travel and update DOWN_POSITION/UP_POSITION.
+        // TODO: Measure usable string travel and update the positions in IntakeConfig.
         // Positions are normalized from 0 to 1, not a count of turns.
     }
 
     public void initialize() {
         servo = new NextServo("flowerIntakePulley");
+        commanded = false;
     }
 
     public void setPosition(double position) {
@@ -43,7 +44,24 @@ public class FlowerIntakePulley implements Mechanism {
 
     public void setDown(boolean value) {
         down = value;
-        setPosition(down ? DOWN_POSITION : UP_POSITION);
+        commanded = true;
+        setPosition(configuredPosition());
+    }
+
+    private double configuredPosition() {
+        return down ? IntakeConfig.FLOWER_DOWN_POSITION : IntakeConfig.FLOWER_UP_POSITION;
+    }
+
+    /**
+     * Re-sends the configured position so Slothboard edits apply without toggling. Only after
+     * the OpMode has commanded the pulley; NextServo skips unchanged positions. A position outside
+     * 0..1 typed on Slothboard is ignored instead of stopping the OpMode.
+     */
+    @Override
+    public void periodic() {
+        if (!commanded) return;
+        double position = configuredPosition();
+        if (Double.isFinite(position) && position >= 0.0 && position <= 1.0) servo.setPosition(position);
     }
 
     public boolean isDown() { return down; }

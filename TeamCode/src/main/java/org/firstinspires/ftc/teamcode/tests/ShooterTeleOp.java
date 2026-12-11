@@ -3,6 +3,8 @@ package org.firstinspires.ftc.teamcode.tests;
 import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorSimple;
 
+import org.firstinspires.ftc.teamcode.dashboard.PidTelemetry;
+import org.firstinspires.ftc.teamcode.dashboard.SlothboardTelemetry;
 import org.firstinspires.ftc.teamcode.qualifiers.QualRobot;
 import org.firstinspires.ftc.teamcode.turret.ShotGate;
 
@@ -17,7 +19,7 @@ import dev.nextftc.robot.triggers.CommandGamepad;
  * the flywheel (shooter). The turret (motor, limit switch, Limelight) is never touched, so it does
  * not need to be in the Robot Configuration. "flywheel" must be configured.
  * There is no turret, so no distance to the goal: the flywheel runs at a speed you pick with the
- * D-pad. Use this to find speeds that score and fill in turret/ShotTable.POINTS.
+ * D-pad. Use this to find speeds that score and fill in config/ShooterConfig.SHOT_TABLE.
  * Drives the four motors directly (no Pedro, no Pinpoint needed). Names and directions copy
  * pedro/Constants.drivetrainConfig; keep them in sync.
  *
@@ -32,7 +34,6 @@ import dev.nextftc.robot.triggers.CommandGamepad;
  */
 @NextTeleop(name = "Shooter TeleOp (no turret)", group = "Tests")
 public class ShooterTeleOp extends NextOpMode {
-    private static final double INTAKE_SPEED_STEP = 0.1;
     /** Flywheel speeds are encoder ticks/second, same units as Flywheel and ShotTable. */
     private static final double FLYWHEEL_START_SPEED = 1500.0;
     private static final double FLYWHEEL_STEP = 50.0;
@@ -47,6 +48,7 @@ public class ShooterTeleOp extends NextOpMode {
 
     public ShooterTeleOp(QualRobot robot) {
         super(robot, BulkReadHook.INSTANCE);
+        SlothboardTelemetry.install();
         this.robot = robot;
         // Not robot.initialize(): that would also set up the turret, which is not attached.
         robot.intake.initialize(hardwareMap);
@@ -93,8 +95,8 @@ public class ShooterTeleOp extends NextOpMode {
         pad.a().onTrue(robot.intake.turnOn());
         pad.b().onTrue(robot.intake.turnOff());
         pad.x().onTrue(robot.intake.reverse());
-        pad.dpadUp().onTrue(robot.intake.changeSpeed(INTAKE_SPEED_STEP));
-        pad.dpadDown().onTrue(robot.intake.changeSpeed(-INTAKE_SPEED_STEP));
+        pad.dpadUp().onTrue(robot.intake.increaseSpeed());
+        pad.dpadDown().onTrue(robot.intake.decreaseSpeed());
         pad.y().onTrue(robot.pollenBlocker.instant(() -> blockerOpen = !blockerOpen));
         pad.rightBumper().onTrue(robot.flywheel.instant(() -> flywheelOn = !flywheelOn));
         pad.dpadRight().onTrue(robot.flywheel.instant(() -> changeFlywheelSpeed(FLYWHEEL_STEP)));
@@ -135,6 +137,7 @@ public class ShooterTeleOp extends NextOpMode {
         Telemetry.log("At speed", atSpeed);
         Telemetry.log("Pollen blocker", blockerOpen || feed ? "OPEN" : "closed");
         Telemetry.log("Feeding", feed);
+        PidTelemetry.flywheel(robot.flywheel);
         Telemetry.log("Flower pulley", robot.flowerIntakePulley.isDown() ? "DOWN" : "up");
         Telemetry.log("Intake power", String.format("%.2f", robot.intake.getPower()));
         Telemetry.log("Intake speed setting", String.format("%.2f", robot.intake.getSpeed()));

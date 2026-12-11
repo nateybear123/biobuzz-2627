@@ -1,5 +1,7 @@
 package org.firstinspires.ftc.teamcode.turret;
 
+import org.firstinspires.ftc.teamcode.config.VisionConfig;
+
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
@@ -29,7 +31,7 @@ public class CellObservationTest {
     }
 
     @Test public void pitchedCameraStillFindsCenter() {
-        AimConfig.CAMERA_PITCH_DEG = 25;
+        VisionConfig.CAMERA_PITCH_DEG = 25;
         double[] right = TestSupport.rightOf(60, -10);
         List<TagSample> tags = TestSupport.cluster(RED_AUDIENCE, new int[]{0, 1, 2, 3}, 60, -10, 30, right[0], right[1]);
         CellObservation.Result r = CellObservation.observe(tags, RED_AUDIENCE);

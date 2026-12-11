@@ -2,6 +2,9 @@ package org.firstinspires.ftc.teamcode.turret;
 
 import com.qualcomm.robotcore.util.RobotLog;
 
+import org.firstinspires.ftc.teamcode.config.TurretConfig;
+import org.firstinspires.ftc.teamcode.dashboard.PidTelemetry;
+import org.firstinspires.ftc.teamcode.dashboard.SlothboardTelemetry;
 import org.firstinspires.ftc.teamcode.qualifiers.DriveAim;
 import org.firstinspires.ftc.teamcode.qualifiers.QualRobot;
 
@@ -17,7 +20,7 @@ import dev.nextftc.robot.triggers.CommandGamepad;
 /**
  * Builds the distance-to-flywheel table. Drive to a spot, let the turret lock, adjust the speed
  * until shots score, then press START to record (distance, velocity). Copy the logged points
- * into {@link ShotTable#POINTS}.
+ * into ShooterConfig.SHOT_TABLE (live on Slothboard, or paste into config/ShooterConfig).
  *
  * gamepad1 drives. gamepad2: D-pad up/down velocity +-50, right bumper flywheel on, left bumper
  * off, A/B/X intake on/off/reverse, Y switch CELL, START record point, right stick manual turret.
@@ -36,6 +39,7 @@ public class ShotTuning extends NextOpMode {
 
     public ShotTuning(QualRobot robot) {
         super(robot, BulkReadHook.INSTANCE);
+        SlothboardTelemetry.install();
         this.robot = robot;
         robot.initialize(hardwareMap);
         drive = new DriveAim(hardwareMap);
@@ -86,7 +90,7 @@ public class ShotTuning extends NextOpMode {
         drive.drive(gamepad1);
         if (gamepad2.left_stick_button) robot.turret.confirmForwardZero(); // Only if not homed.
         double input = gamepad2.right_stick_x;
-        drive.aim(robot.turret, Math.abs(input) < 0.1 ? 0 : -input * 0.25, gamepad2.back);
+        drive.aim(robot.turret, Math.abs(input) < 0.1 ? 0 : -input * TurretConfig.MANUAL_POWER, gamepad2.back);
         if (spinning) robot.flywheel.setTargetVelocity(velocity);
         boolean ready = robot.turret.readyToShoot(robot.flywheel);
         robot.pollenBlocker.setOpen(gate.update(System.nanoTime() / 1e9,
@@ -102,6 +106,7 @@ public class ShotTuning extends NextOpMode {
         Telemetry.log("Turret", robot.turret.status());
         Telemetry.log("Recorded points", points.size());
         for (int i = Math.max(0, points.size() - 8); i < points.size(); i++) Telemetry.log(points.get(i));
+        PidTelemetry.log(robot);
     }
 
     @Override

@@ -1,5 +1,7 @@
 package org.firstinspires.ftc.teamcode.turret;
 
+import org.firstinspires.ftc.teamcode.config.VisionConfig;
+
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
@@ -68,13 +70,13 @@ public class GoalTrackerTest {
         step(odoX, odoY, 0, 0.5, far);
         assertEquals(0, tracker.correctionX(), 1e-9);
         step(odoX, odoY, 0, 0.5, far);
-        assertEquals(AimConfig.MAX_CORRECTION, Math.hypot(tracker.correctionX(), tracker.correctionY()), 1e-6);
+        assertEquals(VisionConfig.MAX_CORRECTION, Math.hypot(tracker.correctionX(), tracker.correctionY()), 1e-6);
     }
 
     @Test public void correctionDecaysWithoutVision() {
         for (int i = 0; i < 60; i++) step(-40, -50, 0, 0.4, selectedView(-36, -50, 0, 0.4));
         double before = tracker.correctionX();
-        for (int i = 0; i < (int) ((AimConfig.LOCK_TIMEOUT_S + AimConfig.CORRECTION_HALF_LIFE_S) / DT); i++) {
+        for (int i = 0; i < (int) ((VisionConfig.LOCK_TIMEOUT_S + VisionConfig.CORRECTION_HALF_LIFE_S) / DT); i++) {
             step(-40, -50, 0, 0.4, null);
         }
         assertFalse(tracker.locked(now));
@@ -107,7 +109,7 @@ public class GoalTrackerTest {
 
     @Test public void switchesWhenSelectedCellReadsLowered() {
         double turret = 0.4;
-        int frames = (int) (AimConfig.SWITCH_CONFIRM_S / DT) + 2;
+        int frames = (int) (VisionConfig.SWITCH_CONFIRM_S / DT) + 2;
         List<TagSample> lowered = view(34, AimConfig.goalX(true, true), AimConfig.goalY(), -40, -50, 0, turret, false);
         for (int i = 0; i < frames; i++) step(-40, -50, 0, turret, lowered);
         assertFalse(tracker.audienceSelected());
@@ -116,7 +118,7 @@ public class GoalTrackerTest {
     }
 
     @Test public void switchesWhenOtherCellRaises() {
-        int frames = (int) (AimConfig.SWITCH_CONFIRM_S / DT) + 2;
+        int frames = (int) (VisionConfig.SWITCH_CONFIRM_S / DT) + 2;
         double turret = OdometryAim.bearing(0, -50, Math.PI, AimConfig.goalX(false, true), AimConfig.goalY());
         List<TagSample> otherUp = view(30, AimConfig.goalX(false, true), AimConfig.goalY(), 0, -50, Math.PI, turret, true);
         for (int i = 0; i < frames; i++) step(0, -50, Math.PI, turret, otherUp);
@@ -135,7 +137,7 @@ public class GoalTrackerTest {
         assertTrue(Double.isFinite(tracker.observedX())); // Calibration telemetry still works.
 
         List<TagSample> lowered = view(34, AimConfig.goalX(true, true), AimConfig.goalY(), -40, -50, 0, 0.4, false);
-        for (int i = 0; i < (int) (AimConfig.SWITCH_CONFIRM_S / DT) + 2; i++) {
+        for (int i = 0; i < (int) (VisionConfig.SWITCH_CONFIRM_S / DT) + 2; i++) {
             now += DT;
             tracker.record(now, -40, -50, 0, 0.4);
             tracker.update(now, new GoalTracker.Frame(now, lowered), false);

@@ -1,5 +1,7 @@
 package org.firstinspires.ftc.teamcode.turret;
 
+import org.firstinspires.ftc.teamcode.config.TurretConfig;
+
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 
@@ -44,7 +46,7 @@ public class GeometryTest {
     }
 
     @Test public void pivotOffsetRotatesWithRobot() {
-        AimConfig.PIVOT_FORWARD = 2;
+        TurretConfig.PIVOT_FORWARD = 2;
         // Facing +Y, the pivot is 2 in further along +Y than the robot reference.
         assertEquals(-Math.PI / 2, OdometryAim.bearing(-24, -2, Math.PI / 2, 0, 0), EPS);
         assertEquals(22, OdometryAim.distance(0, -24, Math.PI / 2, 0, 0), EPS);
@@ -53,16 +55,16 @@ public class GeometryTest {
     @Test public void reachableRespectsCableLimits() {
         assertTrue(Double.isNaN(OdometryAim.reachable(Math.PI, 0)));
         assertEquals(Math.toRadians(-160), OdometryAim.reachable(Math.toRadians(-160), Math.toRadians(160)), EPS);
-        AimConfig.MIN_ANGLE_DEG = 0;
-        AimConfig.MAX_ANGLE_DEG = 360;
+        TurretConfig.MIN_ANGLE_DEG = 0;
+        TurretConfig.MAX_ANGLE_DEG = 360;
         assertEquals(2 * Math.PI - 0.1, OdometryAim.reachable(-0.1, 6), EPS);
-        AimConfig.MIN_ANGLE_DEG = Double.NaN;
+        TurretConfig.MIN_ANGLE_DEG = Double.NaN;
         assertTrue(Double.isNaN(OdometryAim.reachable(0, 0)));
-        assertTrue(!AimConfig.calibrated());
+        assertTrue(!TurretConfig.calibrated());
     }
 
     @Test public void allianceTagsAndGoals() {
-        assertEquals(1373.2142857142858, AimConfig.TICKS_PER_TURN, 1e-9);
+        assertEquals(1373.2142857142858, TurretConfig.TICKS_PER_TURN, 1e-9);
         assertEquals(30, AimConfig.firstTag(false));
         assertEquals(34, AimConfig.firstTag(true));
         assertEquals(-12.75, AimConfig.goalY(), EPS);
