@@ -90,10 +90,12 @@ public class NoTurretTeleOp extends NextOpMode {
         // Robot-centric mecanum. Stick Y is negative when pushed up; X is positive to the right.
         double forward = -gamepad1.left_stick_y, strafe = gamepad1.left_stick_x, turn = gamepad1.right_stick_x;
         double scale = Math.max(1.0, Math.abs(forward) + Math.abs(strafe) + Math.abs(turn));
-        setPower(frontLeft, (forward + strafe + turn) / scale);
-        setPower(backLeft, (forward - strafe + turn) / scale);
-        setPower(frontRight, (forward - strafe - turn) / scale);
-        setPower(backRight, (forward + strafe - turn) / scale);
+        // Strafe signs are opposite to the textbook mix: on this robot the standard mix strafed
+        // backwards (front/back motors swapped in the configuration, or rollers in the other pattern).
+        setPower(frontLeft, (forward - strafe + turn) / scale);
+        setPower(backLeft, (forward + strafe + turn) / scale);
+        setPower(frontRight, (forward + strafe - turn) / scale);
+        setPower(backRight, (forward - strafe - turn) / scale);
 
         boolean feed = gamepad1.right_trigger > 0.5;
         robot.pollenBlocker.setOpen(blockerOpen || feed);
