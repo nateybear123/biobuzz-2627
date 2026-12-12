@@ -1,8 +1,10 @@
 package org.firstinspires.ftc.teamcode.turret;
 
+import org.firstinspires.ftc.teamcode.config.TurretAbsoluteConfig;
 import org.firstinspires.ftc.teamcode.config.TurretConfig;
 import org.firstinspires.ftc.teamcode.config.TurretHomingConfig;
 
+import com.qualcomm.robotcore.hardware.AnalogInput;
 import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.DcMotorSimple;
@@ -10,10 +12,12 @@ import com.qualcomm.robotcore.hardware.DigitalChannel;
 import com.qualcomm.robotcore.hardware.HardwareMap;
 
 /**
- * The only owner of the turret motor. Handles the encoder zero, limit-switch homing, soft limits
- * and the position controller.
+ * The only owner of the turret motor. Handles the encoder zero, soft limits and the position
+ * controller. The zero comes from the absolute encoder when one is configured and calibrated
+ * (no motion needed), otherwise from a limit-switch sweep or a hand zero.
  *
- * Hardware names: motor "turret", optional REV magnetic limit switch "turretHome" (digital port).
+ * Hardware names: motor "turret", optional absolute encoder "turretAbs" (analog port), optional
+ * REV magnetic limit switch "turretHome" (digital port).
  */
 public final class TurretAxis {
     // The zero survives from AUTO into TELEOP: the app keeps statics and the hub keeps encoder counts.
@@ -22,6 +26,7 @@ public final class TurretAxis {
 
     private final DcMotorEx motor;
     private final DigitalChannel homeSwitch;
+    private final AnalogInput absolute;
     private final HomingRoutine homing = new HomingRoutine();
     private int zero;
     private boolean homed;
@@ -41,6 +46,7 @@ public final class TurretAxis {
         motor.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
         homeSwitch = map.tryGet(DigitalChannel.class, "turretHome");
         if (homeSwitch != null) homeSwitch.setMode(DigitalChannel.Mode.INPUT);
+        absolute = map.tryGet(AnalogInput.class, "turretAbs");
         lastSwitch = switchActive();
 
         boolean verifiable = homeSwitch == null || TurretHomingConfig.HOME_WINDOW_TICKS > 0;
@@ -54,6 +60,7 @@ public final class TurretAxis {
                 status = "Kept home rejected: switch disagrees, re-home";
             }
         }
+        if (absolute != null && !zeroFromAbsolute()) status = "Absolute encoder needs calibration (Turret Absolute)";
     }
 
     // ---------------------------------------------------------------- State
@@ -99,6 +106,46 @@ public final class TurretAxis {
         return fromMiddle >= half * (1 - TurretHomingConfig.HOME_WINDOW_TOLERANCE) - 2;
     }
 
+    // ---------------------------------------------------------------- Absolute encoder
+
+    /** An absolute encoder is plugged in and calibrated, so it owns the zero. */
+    public boolean hasAbsolute() { return absolute != null && TurretAbsoluteConfig.calibrated(); }
+    public boolean absoluteConnected() { return absolute != null; }
+    public double absoluteVolts() { return absolute == null ? Double.NaN : absolute.getVoltage(); }
+
+    /** Raw absolute encoder reading, 0-360 degrees of the encoder's own shaft. NaN without one. */
+    public double absoluteDegrees() {
+        if (absolute == null) return Double.NaN;
+        return Math.max(0, Math.min(1, absolute.getVoltage() / TurretAbsoluteConfig.MAX_VOLTS)) * 360;
+    }
+
+    /** Turret angle the absolute encoder reports right now, radians; NaN if not calibrated. */
+    public double absoluteAngle() {
+        return hasAbsolute() ? angleFromAbsolute(absoluteDegrees(), TurretAbsoluteConfig.FORWARD_DEG,
+                TurretAbsoluteConfig.ENCODER_TURNS_PER_TURRET_TURN) : Double.NaN;
+    }
+
+    /**
+     * Turret angle (radians) for an encoder reading. When the encoder turns more than once per
+     * turret turn the reading repeats, and this picks the answer nearest forward.
+     */
+    public static double angleFromAbsolute(double encoderDeg, double forwardDeg, double encoderTurnsPerTurretTurn) {
+        double delta = (encoderDeg - forwardDeg) % 360;
+        if (delta > 180) delta -= 360;
+        if (delta <= -180) delta += 360;
+        return Math.toRadians(delta / encoderTurnsPerTurretTurn);
+    }
+
+    /** Set the zero from the absolute encoder. No motion. False if there is none or it is uncalibrated. */
+    public boolean zeroFromAbsolute() {
+        double angle = absoluteAngle();
+        if (!Double.isFinite(angle)) return false;
+        cancelHoming();
+        setZero((int) Math.round(ticks() - angleToTicks(angle)));
+        status = "Zeroed from absolute encoder";
+        return true;
+    }
+
     // ---------------------------------------------------------------- Zeroing
 
     /** Fallback without a switch: the barrel was aligned with robot forward by hand. No motion. */
@@ -114,6 +161,7 @@ public final class TurretAxis {
      * once it finishes, G304.H). Not allowed in the AUTO-to-TELEOP transition (G403).
      */
     public boolean startHoming(double now) {
+        if (hasAbsolute()) { stop(); return zeroFromAbsolute(); } // Re-read it; nothing moves.
         if (homeSwitch == null) { status = "No turretHome switch configured"; return false; }
         if (homed && TurretConfig.calibrated()) {
             // Re-home: stay inside the known cable limits.

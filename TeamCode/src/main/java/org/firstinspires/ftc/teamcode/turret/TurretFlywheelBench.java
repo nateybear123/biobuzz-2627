@@ -5,13 +5,15 @@ import com.acmerobotics.dashboard.telemetry.MultipleTelemetry;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 
+import org.firstinspires.ftc.teamcode.config.TurretAbsoluteConfig;
 import org.firstinspires.ftc.teamcode.config.TurretBenchConfig;
 import org.firstinspires.ftc.teamcode.config.TurretConfig;
 import org.firstinspires.ftc.teamcode.subsystems.Flywheel;
 
 /**
- * Bench test for a turret + flywheel off the robot. Only the "turret" motor, optional "turretHome"
- * switch and the "flywheel" motor are used; nothing else needs to be in the Robot Configuration.
+ * Bench test for a turret + flywheel off the robot. Only the "turret" motor, optional "turretAbs"
+ * absolute encoder (analog port), optional "turretHome" switch and the "flywheel" motor are used;
+ * nothing else needs to be in the Robot Configuration.
  * Telemetry and graphs also go to Slothboard; tune in the Turret, Shooter and Turret Bench groups.
  *
  * gamepad1:
@@ -19,7 +21,12 @@ import org.firstinspires.ftc.teamcode.subsystems.Flywheel;
  *                   Until homed and calibrated there are NO soft limits: watch the cables.
  *   A               HOLD ANGLE on/off: closed loop to TurretBenchConfig.TARGET_DEG (needs home + limits).
  *   Bumpers         target -/+ TARGET_STEP_DEG.  Moving the stick leaves HOLD ANGLE.
- *   START           home on the limit switch.  BACK: "turret is pointing forward now" (sets zero).
+ *   START           re-read the absolute encoder, or home on the limit switch if there is none.
+ *   BACK            "turret is pointing forward now": sets zero and, with an absolute encoder,
+ *                   stores its reading in TurretAbsoluteConfig.FORWARD_DEG (copy it into the code).
+ *
+ * Absolute encoder calibration: turn the turret at least a quarter turn and copy "abs turns per
+ * turret turn" into ENCODER_TURNS_PER_TURRET_TURN, then point the turret forward and press BACK.
  *   Y               flywheel on/off.  D-pad up/down: flywheel speed +/- FLYWHEEL_STEP.
  *   B               stop turret and flywheel.
  */
@@ -34,6 +41,10 @@ public class TurretFlywheelBench extends OpMode {
     private boolean hold, flywheelOn;
     private double velocity;
     private boolean lastA, lastY, lastUp, lastDown, lastLb, lastRb, lastStart, lastBack;
+    // Absolute encoder ratio measurement: encoder degrees travelled (unwrapped) against motor ticks.
+    private double absTravelDeg, lastAbsDeg = Double.NaN;
+    private int ratioStartTicks;
+    private boolean benchLimits;
 
     private static double now() { return System.nanoTime() / 1e9; }
 
@@ -49,21 +60,62 @@ public class TurretFlywheelBench extends OpMode {
             flywheelError = "Flywheel not found (name it 'flywheel'): " + e.getMessage();
         }
         velocity = TurretBenchConfig.FLYWHEEL_START_VELOCITY;
+        ratioStartTicks = axis.ticks();
+        benchLimits = Double.isNaN(TurretConfig.MIN_ANGLE_DEG) && Double.isNaN(TurretConfig.MAX_ANGLE_DEG);
+        applyBenchLimits();
+    }
+
+    /** Real limits not measured yet: stand in the bench ones, live-editable in Turret Bench. */
+    private void applyBenchLimits() {
+        if (!benchLimits) return;
+        TurretConfig.MIN_ANGLE_DEG = TurretBenchConfig.BENCH_MIN_ANGLE_DEG;
+        TurretConfig.MAX_ANGLE_DEG = TurretBenchConfig.BENCH_MAX_ANGLE_DEG;
+    }
+
+    /** BACK: the turret is pointing forward. Also records the absolute encoder's forward reading. */
+    private void setForward() {
+        if (axis.absoluteConnected()) TurretAbsoluteConfig.FORWARD_DEG = axis.absoluteDegrees();
+        if (!axis.zeroFromAbsolute()) axis.confirmForwardZero();
+    }
+
+    private void absoluteTelemetry() {
+        if (!axis.absoluteConnected()) {
+            telemetry.addData("Absolute encoder", "not found (analog port, name it 'turretAbs')");
+            return;
+        }
+        double deg = axis.absoluteDegrees();
+        if (Double.isFinite(lastAbsDeg)) {
+            double step = deg - lastAbsDeg;
+            if (step > 180) step -= 360;
+            if (step < -180) step += 360;
+            absTravelDeg += step;
+        }
+        lastAbsDeg = deg;
+        double turretTurns = (axis.ticks() - ratioStartTicks) / TurretConfig.TICKS_PER_TURN;
+        telemetry.addData("abs encoder (volts / deg)", "%.3f / %.1f", axis.absoluteVolts(), deg);
+        telemetry.addData("abs turns per turret turn", Math.abs(turretTurns) < 0.25
+                ? "turn the turret 1/4 turn or more" : String.format("%.4f", absTravelDeg / 360 / turretTurns));
+        telemetry.addData("abs calibrated (ratio / forward deg)", "%s (%.4f / %.1f)", TurretAbsoluteConfig.calibrated(),
+                TurretAbsoluteConfig.ENCODER_TURNS_PER_TURRET_TURN, TurretAbsoluteConfig.FORWARD_DEG);
+        if (axis.hasAbsolute()) telemetry.addData("turret angle from abs (deg)", "%.1f (repeats every %.0f)",
+                Math.toDegrees(axis.absoluteAngle()), TurretAbsoluteConfig.repeatDegrees());
     }
 
     @Override
     public void init_loop() {
+        applyBenchLimits();
         if (gamepad1.start && !lastStart) axis.startHoming(now());
         lastStart = gamepad1.start;
         if (axis.homingActive() && !gamepad1.b) axis.updateHoming(now());
         else { axis.cancelHoming(); axis.stop(); }
-        if (gamepad1.back && !lastBack) axis.confirmForwardZero();
+        if (gamepad1.back && !lastBack) setForward();
         lastBack = gamepad1.back;
         telemetry.addData("Turret", axis.status());
         telemetry.addData("Homed / calibrated / switch", "%s / %s / %s",
                 axis.homed(), TurretConfig.calibrated(), axis.hasHomeSwitch());
+        absoluteTelemetry();
         if (flywheelError != null) telemetry.addData("Flywheel", flywheelError);
-        telemetry.addLine("START = home, BACK = turret is pointing forward. Then press PLAY.");
+        telemetry.addLine("START = home / re-read absolute, BACK = turret is pointing forward. Then press PLAY.");
         telemetry.update();
     }
 
@@ -76,10 +128,11 @@ public class TurretFlywheelBench extends OpMode {
     @Override
     public void loop() {
         double now = now();
+        applyBenchLimits();
         // ---------------- Turret
         if (gamepad1.start && !lastStart) { hold = false; axis.startHoming(now); }
         lastStart = gamepad1.start;
-        if (gamepad1.back && !lastBack) { hold = false; axis.confirmForwardZero(); }
+        if (gamepad1.back && !lastBack) { hold = false; setForward(); }
         lastBack = gamepad1.back;
         if (gamepad1.a && !lastA) hold = !hold;
         lastA = gamepad1.a;
@@ -128,8 +181,11 @@ public class TurretFlywheelBench extends OpMode {
         telemetry.addData("turret error (deg)", "%.2f", hold ? error : Double.NaN);
         telemetry.addData("turret power", "%.3f", axis.power());
         telemetry.addData("turret ticks", axis.ticks());
+        telemetry.addData("soft limits (deg)", "%.0f to %.0f%s", TurretConfig.MIN_ANGLE_DEG, TurretConfig.MAX_ANGLE_DEG,
+                benchLimits ? " (bench only)" : "");
         telemetry.addData("turret turns since zero", "%.3f",
                 axis.homed() ? Math.toDegrees(axis.angle()) / 360.0 : Double.NaN);
+        absoluteTelemetry();
         if (flywheel != null) {
             double target = flywheel.getGoalVelocity(), actual = flywheel.getCurrentVelocity();
             telemetry.addData("Flywheel", flywheelOn ? "ON" : "off");
@@ -150,6 +206,10 @@ public class TurretFlywheelBench extends OpMode {
     @Override
     public void stop() {
         if (axis != null) axis.stop();
+        if (benchLimits) { // Never leave bench limits behind for the robot OpModes.
+            TurretConfig.MIN_ANGLE_DEG = Double.NaN;
+            TurretConfig.MAX_ANGLE_DEG = Double.NaN;
+        }
         if (flywheel != null) flywheel.stopImmediately();
     }
 }
