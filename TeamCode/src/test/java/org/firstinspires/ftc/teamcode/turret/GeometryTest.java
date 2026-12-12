@@ -63,6 +63,17 @@ public class GeometryTest {
         assertTrue(!TurretConfig.calibrated());
     }
 
+    @Test public void absoluteEncoderAngle() {
+        // 1:1 on the turret: the reading is the angle, across the 0/360 wrap.
+        assertEquals(Math.toRadians(30), TurretAxis.angleFromAbsolute(40, 10, 1), EPS);
+        assertEquals(Math.toRadians(-20), TurretAxis.angleFromAbsolute(350, 10, 1), EPS);
+        assertEquals(Math.toRadians(20), TurretAxis.angleFromAbsolute(5, 345, 1), EPS);
+        // Geared up 25:7 and counting backwards: 90 encoder degrees is 25.2 turret degrees.
+        assertEquals(Math.toRadians(-25.2), TurretAxis.angleFromAbsolute(100, 10, -25.0 / 7), EPS);
+        // Geared down 1:2: half an encoder turn either way covers a full turret turn.
+        assertEquals(Math.toRadians(-300), TurretAxis.angleFromAbsolute(210, 0, 0.5), EPS);
+    }
+
     @Test public void allianceTagsAndGoals() {
         assertEquals(1373.2142857142858, TurretConfig.TICKS_PER_TURN, 1e-9);
         assertEquals(30, AimConfig.firstTag(false));

@@ -135,7 +135,10 @@ public class Turret implements Mechanism {
     /** Odometry was reset by hand; drop camera corrections tied to the old pose. */
     public void poseReset() { tracker.poseReset(); }
 
-    /** Limit-switch homing. In INIT only before the match, never in the AUTO-to-TELEOP gap (G403). */
+    /**
+     * Re-read the absolute encoder (no motion), or without one start a limit-switch sweep. A sweep
+     * is for INIT before the match only, never the AUTO-to-TELEOP gap (G403).
+     */
     public Command home() { return instant(this::startHoming); }
     public boolean startHoming() { return axis.startHoming(now()); }
 
@@ -146,10 +149,11 @@ public class Turret implements Mechanism {
     }
 
     /**
-     * Hand zero: the barrel is pointing at robot forward. Accepted when there is no switch, or the
-     * turret is not homed (switch homing failed), so it never overwrites a good switch home.
+     * Hand zero: the barrel is pointing at robot forward. Accepted when there is no switch or
+     * absolute encoder, or the turret is not homed, so it never overwrites a good sensor zero.
      */
     public void confirmForwardZero() {
+        if (axis.hasAbsolute() && axis.homed()) return;
         if (!axis.hasHomeSwitch() || !axis.homed()) axis.confirmForwardZero();
     }
 
@@ -166,6 +170,7 @@ public class Turret implements Mechanism {
     public boolean homed() { return axis.homed(); }
     public boolean homing() { return axis.homingActive(); }
     public boolean hasHomeSwitch() { return axis.hasHomeSwitch(); }
+    public boolean hasAbsolute() { return axis.hasAbsolute(); }
     public boolean cameraAvailable() { return camera != null; }
     public String status() { return axis.status(); }
     public String targetName() {

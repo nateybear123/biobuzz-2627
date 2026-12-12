@@ -109,7 +109,7 @@ public class QualTeleOp extends NextOpMode {
         robot.pollenBlocker.setOpen(gate.update(System.nanoTime() / 1e9, shoot, forceOpen, ready));
         robot.intake.setFeeding(gate.isOpen()); // The intake carries balls into the flywheel.
 
-        // NextFTC updates mechanisms, commands, triggers, and telemetry after this.
+        // NextFTC updates mechanisms, commands, triggers, and te lemetry after this.
         if (drive.error() != null) Telemetry.log("Drive", drive.error());
         Telemetry.log("READY TO SHOOT", ready);
         Telemetry.log("Blocker / feeding", gate.isOpen() ? "OPEN / feeding" : "closed");

@@ -11,6 +11,11 @@ public final class TurretBenchConfig {
     public static double TARGET_DEG = 0;
     /** Bumper step for TARGET_DEG, degrees. */
     public static double TARGET_STEP_DEG = 15;
+    /**
+     * Soft limits used by the bench OpModes only while TurretConfig's real limits are still NaN
+     * (Slothboard cannot edit a NaN field). Removed again when the bench OpMode stops.
+     */
+    public static double BENCH_MIN_ANGLE_DEG = -90, BENCH_MAX_ANGLE_DEG = 90;
     /** Flywheel velocity when first switched on, ticks/s. */
     public static double FLYWHEEL_START_VELOCITY = 1500;
     /** D-pad up/down change in flywheel velocity, ticks/s. */

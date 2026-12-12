@@ -16,16 +16,19 @@ public final class TurretConfig {
     // ---------------------------------------------------------------- Mechanics
     /** MEASURE: turret pivot position relative to the robot pose reference point, inches. */
     public static double PIVOT_FORWARD = 0, PIVOT_LEFT = 0;
-    /** goBILDA 435 RPM (384.5 ticks/rev) through a nominal 25:7 reduction. MEASURE one full turn. */
-    public static double TICKS_PER_TURN = 384.5 * 25.0 / 7.0;
+    /** Measured over one full turn on the bench. Nominal: goBILDA 435 RPM (384.5 ticks/rev) * 25/7 = 1373. */
+    public static double TICKS_PER_TURN = 1370;
     /**
      * Makes positive power (and, together with it, increasing ticks) turn the turret
      * counterclockwise. It flips both at once, so it cannot fix an encoder that disagrees with the
      * motor; that needs rewiring. Applied when the OpMode initializes.
      */
     public static boolean REVERSE_MOTOR = false;
-    /** MEASURE: cable-safe travel, with margin. */
-    public static double MIN_ANGLE_DEG = Double.NaN, MAX_ANGLE_DEG = Double.NaN;
+    /**
+     * MEASURE: cable-safe travel, with margin. TEMPORARY +/-180 for aim testing with the cable held
+     * by hand (2026-12-11); replace once the cables are routed.
+     */
+    public static double MIN_ANGLE_DEG = -180, MAX_ANGLE_DEG = 180;
 
     // ---------------------------------------------------------------- Controller
     /** Power per radian of error. */
