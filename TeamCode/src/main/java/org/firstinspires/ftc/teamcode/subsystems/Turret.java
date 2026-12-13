@@ -114,6 +114,93 @@ public class Turret implements Mechanism {
         return new GoalTracker.Frame(now - ageMs / 1000.0, tags);
     }
 
+    // ---------------------------------------------------------------- Camera-only tracking (no odometry)
+
+    /** Tracking holds its last target this long after the tags drop out of view, seconds. */
+    public static final double TAG_LOST_S = 0.5;
+    private double tagTarget = Double.NaN, tagRange = Double.NaN, tagSeenAt = Double.NEGATIVE_INFINITY;
+    private double tagStamp = Double.NaN;
+    private String tagNote = "No frame yet";
+
+    /**
+     * One control step without a robot pose: turn to center this alliance's CELL tags in the
+     * Limelight image. Use instead of {@link #update}, never both. Distance comes from the tags.
+     *
+     * @param track        true = follow the tags; false = only manual power
+     * @param manualPower  operator override; nonzero takes over while held
+     * @param inhibit      hold the turret still
+     */
+    public void trackTags(boolean track, double manualPower, boolean inhibit) {
+        double now = now();
+        aiming = false;
+        if (readTags(now) && axis.homed()) {
+            tagTarget = axis.angle() - Math.toRadians(lastTagTx) + Math.toRadians(VisionConfig.CAMERA_YAW_DEG);
+            tagSeenAt = now;
+        }
+        boolean fresh = now - tagSeenAt <= TAG_LOST_S;
+        desired = fresh ? tagTarget : Double.NaN;
+        distance = fresh ? tagRange : Double.NaN;
+
+        if (inhibit) axis.stop();
+        else if (manualPower != 0 || !track) axis.manual(manualPower);
+        else if (fresh && Double.isFinite(tagTarget)) {
+            axis.aim(tagTarget, 0);
+            aiming = true;
+        } else axis.stop();
+    }
+
+    private double lastTagTx = Double.NaN;
+
+    /** True when a new frame shows this alliance's tags; picks the CELL cluster with the most tags. */
+    private boolean readTags(double now) {
+        if (camera == null) { tagNote = "Limelight not found"; return false; }
+        LLResult result = camera.getLatestResult();
+        if (result == null || result.getPipelineIndex() != VisionConfig.PIPELINE
+                || result.getStaleness() > VisionConfig.MAX_FRAME_AGE_MS) { tagNote = "No fresh frame"; return false; }
+        double stamp = result.getTimestamp();
+        if (stamp == tagStamp) return false;
+        tagStamp = stamp;
+        int first = AimConfig.BLUE_ALLIANCE ? 38 : 30; // Red 30-37, blue 38-45 (two CELLs each).
+        // Index 0/1: this alliance's two CELL clusters. Index 2: every tag, for testing with any tag.
+        double[] sumTx = new double[3], sumRange = new double[3];
+        int[] count = new int[3], ranged = new int[3];
+        StringBuilder ids = new StringBuilder();
+        for (FiducialResult tag : result.getFiducialResults()) {
+            int id = tag.getFiducialId();
+            ids.append(id).append(' ');
+            int cluster = id >= first && id < first + 8 ? (id - first) / 4 : -1;
+            Pose3D pose = tag.getTargetPoseCameraSpace();
+            Position p = pose == null ? null : pose.getPosition().toUnit(DistanceUnit.INCH);
+            for (int i : new int[]{cluster, 2}) {
+                if (i < 0) continue;
+                count[i]++;
+                sumTx[i] += tag.getTargetXDegrees();
+                if (p != null) {
+                    sumRange[i] += Math.hypot(p.x, p.z);
+                    ranged[i]++;
+                }
+            }
+        }
+        String alliance = AimConfig.BLUE_ALLIANCE ? "blue" : "red";
+        int best = count[1] > count[0] ? 1 : 0;
+        if (count[best] == 0) {
+            if (count[2] == 0) { tagNote = "Camera running, no AprilTag in view"; return false; }
+            if (!VisionConfig.TRACK_ANY_TAG) {
+                tagNote = "Seeing IDs " + ids.toString().trim() + ", none are " + alliance + " CELL tags";
+                return false;
+            }
+            best = 2;
+        }
+        lastTagTx = sumTx[best] / count[best];
+        tagRange = ranged[best] > 0 ? sumRange[best] / ranged[best] : Double.NaN;
+        tagNote = "Tracking IDs " + ids.toString().trim()
+                + (best == 2 ? " (not " + alliance + " CELL tags: TRACK_ANY_TAG)" : "");
+        return Double.isFinite(lastTagTx);
+    }
+
+    public String tagNote() { return tagNote; }
+    public boolean tagsInView() { return now() - tagSeenAt <= TAG_LOST_S; }
+
     // ---------------------------------------------------------------- Commands and controls
 
     public Command switchTarget() {

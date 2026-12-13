@@ -38,7 +38,7 @@ public final class TurretConfig {
     /** Power per rad/s of target rate. About 1 / (turret free speed in rad/s). */
     public static double KV = 0.07;
     /** Power limit for closed-loop and manual control. */
-    public static double MAX_POWER = 1;
+    public static double MAX_POWER = 0.5;
     public static double TOLERANCE_DEG = 1.0;
     /** Aim error allowed for {@code readyToShoot}. */
     public static double READY_TOLERANCE_DEG = 2.0;

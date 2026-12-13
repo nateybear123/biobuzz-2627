@@ -14,6 +14,11 @@ public final class VisionConfig {
     // ---------------------------------------------------------------- Limelight
     public static int PIPELINE = 0;
     /**
+     * Camera TeleOp only: when none of this alliance's CELL tags (red 30-37, blue 38-45) are in
+     * view, track whatever tags are visible. For testing with printed tags; turn off on the field.
+     */
+    public static boolean TRACK_ANY_TAG = true;
+    /**
      * Set true once the camera pose below is measured and "Seen tag row" matches the field in the
      * vision test. Until then the camera only detects HIVE tips and does not move the aim.
      */

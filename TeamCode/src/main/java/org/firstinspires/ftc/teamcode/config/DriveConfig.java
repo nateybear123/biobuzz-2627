@@ -19,4 +19,13 @@ public final class DriveConfig {
      * Example: 4 means 0 to full takes a quarter second.
      */
     public static double MAX_ACCEL = 0;
+
+    // ---------------------------------------------------------------- Raw drive (Camera TeleOp, no Pedro)
+    // Fixes for strafing, live from Slothboard. Find the right combination, then tell the code.
+    /** Flips strafe direction. True matches No-Turret TeleOp, the mix that strafed correctly on 2026-12-11. */
+    public static boolean RAW_INVERT_STRAFE = true;
+    /** Strafing spins the robot instead: the left front and back motors are swapped in the configuration. */
+    public static boolean RAW_SWAP_LEFT_FRONT_BACK = false;
+    /** Same for the right side. */
+    public static boolean RAW_SWAP_RIGHT_FRONT_BACK = false;
 }
