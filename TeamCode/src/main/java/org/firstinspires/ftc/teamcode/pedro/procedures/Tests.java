@@ -168,7 +168,7 @@ class TestsLine extends TuningOpMode<Boolean> {
         Follower follower = followerFunction.apply(hardwareMap);
         follower.setPose(Pose.zero());
 
-        double distance = 48;
+        double distance = this.distance;
         boolean forward = true;
 
         Path path1 = line(Pose.zero(), new Pose(distance,0, 0)).constant(0);
@@ -178,11 +178,19 @@ class TestsLine extends TuningOpMode<Boolean> {
         waitForStart();
         follower.setPose(Pose.zero());
         follower.update();
+        telemetry.addData("Time", getRuntime());
+        telemetry.addLine(follower.debug().localizer().toString());
+        telemetry.addLine(follower.debug().drivetrain().toString());
+        telemetry.addData("Pose", follower.pose());
+        telemetry.addData("Velocity", follower.velocity());
+        telemetry.addData("Completion", follower.completion());
+        telemetry.addData("Mode", follower.mode());
+        telemetry.update();
         follower.follow(path1);
 
         while (opModeIsActive()) {
             follower.update();
-            if (follower.atParametricEnd()) {
+            if (!follower.isBusy()) {
                 if (forward) {
                     follower.follow(path2);
                 } else {
@@ -210,7 +218,7 @@ class TestsCurve extends TuningOpMode<Boolean> {
         Follower follower = followerFunction.apply(hardwareMap);
         follower.setPose(Pose.zero());
 
-        double distance = 48;
+        double distance = this.distance;
         boolean forward = true;
 
         Path path1 = curve(Pose.zero(), new Pose(distance + 0,0), new Pose(distance,distance)).tangent();

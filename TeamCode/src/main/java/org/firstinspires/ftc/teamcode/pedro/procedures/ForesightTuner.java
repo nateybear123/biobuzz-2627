@@ -865,7 +865,7 @@ class StrafeBraking extends TuningOpMode<List<Double>> {
     public double MAX_BRAKE_TIME = 7.0;
     public  int trials = 5;
     public double maxPower = 1;
-    public double minPower = 0.3;
+    public double minPower = 0.55;
     public double bias = 1.5;
     public double brakingPower = 0.001;
     public double distance;
@@ -920,6 +920,10 @@ class StrafeBraking extends TuningOpMode<List<Double>> {
 
             switch (state) {
                 case DRIVE: {
+                    if(timer.seconds()>4.0){
+                        drivetrain.stop();
+                        throw new IllegalArgumentException("Strafe Braking movement timed out");
+                    }
                     if ((direction > 0 && Math.abs(localizer.pose().y()) > distance) ||
                             (direction < 0 && Math.abs(localizer.pose().y()) <= 6)) {
                         startPosition = localizer.pose().toVector2D();
@@ -944,7 +948,10 @@ class StrafeBraking extends TuningOpMode<List<Double>> {
                 }
                 case WAIT: {
                     drivetrain.stop();
-                    if (timer.seconds() > IDLE_SECONDS) state = State.DRIVE;
+                    if(timer.seconds() > IDLE_SECONDS) {
+                        timer.reset();
+                        state=State.DRIVE;
+                    }
                     break;
                 }
                 case DONE: {}
@@ -1149,7 +1156,7 @@ class StrafeTranslational extends TuningOpMode<List<Double>> {
     Function<HardwareMap, Drivetrain> drivetrainFunction;
     public static double ALPHA_LARGE = 10.2;
     public static double ALPHA_SMALL = 6.2;
-    private final double POWER = 0.4;
+    private final double POWER = 0.6;
     private final double RUNTIME = 1.2;
     private final int SAMPLES = 15;
 

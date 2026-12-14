@@ -195,7 +195,11 @@ public abstract class QualAuto extends NextOpMode {
                 .setExecute(() -> {
                     double now = now();
                     if (gate.isOpen() && Double.isNaN(openedAt[0])) openedAt[0] = now;
-                    if (!gate.isOpen() && now - t0[0] >= AutoConfig.READY_TIMEOUT_S) forceOpen = true;
+                    double waited = now - t0[0];
+                    // Aim not settling: shoot once the flywheel is at speed. Never firing at all is worse.
+                    if (!gate.isOpen() && waited >= AutoConfig.READY_TIMEOUT_S
+                            && (robot.flywheel.isAtSpeed() || waited >= AutoConfig.READY_TIMEOUT_S + AutoConfig.FLYWHEEL_TIMEOUT_S))
+                        forceOpen = true;
                 })
                 .setDone(() -> !Double.isNaN(openedAt[0]) && now() - openedAt[0] >= AutoConfig.FEED_TIME_S)
                 .setEnd(condition -> {
@@ -246,7 +250,9 @@ public abstract class QualAuto extends NextOpMode {
         Telemetry.log("Time (s)", String.format("%.1f", now - startTime));
         if (error != null) Telemetry.log("Drive", error);
         Telemetry.log("READY TO SHOOT", ready);
-        Telemetry.log("Blocker", gate.isOpen() ? (forceOpen ? "OPEN (timed out waiting)" : "OPEN") : "closed");
+        Telemetry.log("Blocker", gate.isOpen() ? (forceOpen ? "OPEN (timed out waiting)" : "OPEN") : shooting ? "closed, waiting for aim/flywheel" : "closed");
+        Telemetry.log("Turret aimed / flywheel at speed", robot.turret.aligned() + " / " + robot.flywheel.isAtSpeed());
+        Telemetry.log("Intake power", String.format("%.2f", robot.intake.getPower()));
         Telemetry.log("Target CELL", robot.turret.targetName());
         Telemetry.log("Turret", robot.turret.status());
         Telemetry.log("Distance (in)", robot.turret.distanceToGoal());

@@ -25,10 +25,10 @@ public final class TurretConfig {
      */
     public static boolean REVERSE_MOTOR = false;
     /**
-     * MEASURE: cable-safe travel, with margin. TEMPORARY +/-180 for aim testing with the cable held
-     * by hand (2026-12-11); replace once the cables are routed.
+     * Cable-safe travel, measured on the robot with Turret Limits (2026-12-13). More than one full
+     * turn, so the same direction can be reached two ways; the aim code picks the one in range.
      */
-    public static double MIN_ANGLE_DEG = -180, MAX_ANGLE_DEG = 180;
+    public static double MIN_ANGLE_DEG = -115, MAX_ANGLE_DEG = 391;
 
     // ---------------------------------------------------------------- Controller
     /** Power per radian of error. */

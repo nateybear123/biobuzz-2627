@@ -19,7 +19,7 @@ public final class TurretAbsoluteConfig {
      */
     public static double ENCODER_TURNS_PER_TURRET_TURN = -2.373; // Measured on the bench.
     /** MEASURE: encoder reading, 0-360 degrees, with the barrel at robot forward (bench BACK sets it). */
-    public static double FORWARD_DEG = 330.109; // Set with BACK in the bench OpMode.
+    public static double FORWARD_DEG = 284.509; // Set on the robot with BACK in Turret Limits, 2026-12-13.
 
     public static boolean calibrated() {
         return Double.isFinite(MAX_VOLTS) && MAX_VOLTS > 0 && Double.isFinite(FORWARD_DEG)

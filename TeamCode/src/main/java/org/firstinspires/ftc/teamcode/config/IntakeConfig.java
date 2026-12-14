@@ -9,6 +9,11 @@ public final class IntakeConfig {
 
     /** Intake power (0 to 1) when each OpMode starts. No encoder: open-loop power. */
     public static double DEFAULT_SPEED = 1;
+    /**
+     * Flips which way "intake on" spins (applied when an OpMode starts). True since 2026-12-14:
+     * RED auto spun the intake outward. Affects every OpMode, including feeding into the flywheel.
+     */
+    public static boolean REVERSE_MOTOR = true;
     /** Operator D-pad up/down change in intake power. */
     public static double SPEED_STEP = 0.1;
 

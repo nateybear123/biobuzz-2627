@@ -140,6 +140,13 @@ public final class TurretAxis {
     public boolean zeroFromAbsolute() {
         double angle = absoluteAngle();
         if (!Double.isFinite(angle)) return false;
+        if (homed) {
+            // The reading repeats every repeatDegrees() of turret travel. With a zero already known
+            // (an earlier OpMode this power-up), keep the repeat nearest to it, so a turret left far
+            // from forward is not mistaken for one near forward.
+            double period = Math.toRadians(TurretAbsoluteConfig.repeatDegrees());
+            angle += Math.rint((angle() - angle) / period) * period;
+        }
         cancelHoming();
         setZero((int) Math.round(ticks() - angleToTicks(angle)));
         status = "Zeroed from absolute encoder";

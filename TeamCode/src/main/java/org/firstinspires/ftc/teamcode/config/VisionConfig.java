@@ -15,9 +15,10 @@ public final class VisionConfig {
     public static int PIPELINE = 0;
     /**
      * Camera TeleOp only: when none of this alliance's CELL tags (red 30-37, blue 38-45) are in
-     * view, track whatever tags are visible. For testing with printed tags; turn off on the field.
+     * view, track whatever tags are visible. Only for testing with stray printed tags: on a field it
+     * makes the turret jump to the other alliance's HIVE.
      */
-    public static boolean TRACK_ANY_TAG = true;
+    public static boolean TRACK_ANY_TAG = false;
     /**
      * Set true once the camera pose below is measured and "Seen tag row" matches the field in the
      * vision test. Until then the camera only detects HIVE tips and does not move the aim.

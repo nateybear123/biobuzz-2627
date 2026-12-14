@@ -1,7 +1,11 @@
 package org.firstinspires.ftc.teamcode.tests;
 
+import com.qualcomm.hardware.rev.RevHubOrientationOnRobot;
 import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorSimple;
+import com.qualcomm.robotcore.hardware.IMU;
+
+import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
 
 import org.firstinspires.ftc.teamcode.config.DriveConfig;
 import org.firstinspires.ftc.teamcode.config.ShooterConfig;
@@ -39,7 +43,8 @@ public class CameraTeleOp extends NextOpMode {
     private final QualRobot robot;
     private final ShotGate gate = new ShotGate();
     private DcMotor frontLeft, frontRight, backLeft, backRight;
-    private String driveError;
+    private String driveError, imuError;
+    private IMU imu;
     private boolean track = true, flywheelOn, lastSelect;
 
     public CameraTeleOp(QualRobot robot) {
@@ -51,6 +56,30 @@ public class CameraTeleOp extends NextOpMode {
         backLeft = driveMotor("backLeft", DcMotorSimple.Direction.FORWARD);
         frontRight = driveMotor("frontRight", DcMotorSimple.Direction.REVERSE);
         backRight = driveMotor("backRight", DcMotorSimple.Direction.REVERSE);
+        if (DriveConfig.USE_HUB_IMU) {
+            imu = hardwareMap.tryGet(IMU.class, "imu");
+            if (imu == null) imuError = "No \"imu\" in the Robot Configuration: turret will not hold while turning";
+            else {
+                try {
+                    imu.initialize(new IMU.Parameters(new RevHubOrientationOnRobot(DriveConfig.HUB_LOGO, DriveConfig.HUB_USB)));
+                    imu.resetYaw();
+                } catch (RuntimeException e) {
+                    imuError = "IMU setup failed (HUB_LOGO / HUB_USB): " + e.getMessage();
+                    imu = null;
+                }
+            }
+        }
+    }
+
+    /** Robot heading, radians counterclockwise; NaN without the IMU. */
+    private double heading() {
+        return imu == null || !DriveConfig.USE_HUB_IMU ? Double.NaN
+                : imu.getRobotYawPitchRollAngles().getYaw(AngleUnit.RADIANS);
+    }
+
+    private double turnRate() {
+        return imu == null || !DriveConfig.USE_HUB_IMU ? 0
+                : imu.getRobotAngularVelocity(AngleUnit.RADIANS).zRotationRate;
     }
 
     private DcMotor driveMotor(String name, DcMotorSimple.Direction direction) {
@@ -80,6 +109,8 @@ public class CameraTeleOp extends NextOpMode {
         Telemetry.log("Turret", robot.turret.status());
         Telemetry.log("Limelight", robot.turret.tagNote());
         if (driveError != null) Telemetry.log("Drive", driveError);
+        if (imuError != null) Telemetry.log("IMU", imuError);
+        Telemetry.log("Robot heading (deg, + = turned left)", Math.toDegrees(heading()));
         Telemetry.log("Status", "Ready - press PLAY");
     }
 
@@ -118,7 +149,8 @@ public class CameraTeleOp extends NextOpMode {
         // D-pad left turns the turret counterclockwise (left), right clockwise.
         double manual = gamepad1.dpad_left ? TurretConfig.MANUAL_POWER
                 : gamepad1.dpad_right ? -TurretConfig.MANUAL_POWER : 0;
-        robot.turret.trackTags(track, manual, gamepad1.back);
+        double heading = heading();
+        robot.turret.trackTags(track, manual, gamepad1.back, heading, turnRate());
 
         boolean shoot = gamepad1.right_trigger > 0.5;
         boolean forceOpen = gamepad1.left_trigger > 0.5;
@@ -135,10 +167,13 @@ public class CameraTeleOp extends NextOpMode {
         Telemetry.log("READY TO SHOOT", ready);
         Telemetry.log("Blocker / feeding", gate.isOpen() ? "OPEN / feeding" : "closed");
         Telemetry.log("Turret mode", gamepad1.back ? "FROZEN" : manual != 0 ? "MANUAL"
-                : !track ? "Tracking OFF (Y)" : robot.turret.tagsInView() ? "TRACKING" : "Tracking: no tags");
+                : !track ? "Tracking OFF (Y)" : !robot.turret.tagsInView() ? "Tracking: no tags (see Limelight line)"
+                : robot.turret.homed() ? "TRACKING" : "Tags seen, but turret NOT HOMED (see Turret line)");
         Telemetry.log("Turret", robot.turret.status());
         Telemetry.log("Limelight", robot.turret.tagNote());
         Telemetry.log("Turret angle (deg)", robot.turret.angleDegrees());
+        Telemetry.log("Robot heading (deg, + = turned left)", Math.toDegrees(heading));
+        if (imuError != null) Telemetry.log("IMU", imuError);
         Telemetry.log("Aim error (deg)", robot.turret.errorDegrees());
         Telemetry.log("Tag distance (in)", robot.turret.distanceToGoal());
         Telemetry.log("Flywheel target/actual", String.format("%.0f / %.0f",

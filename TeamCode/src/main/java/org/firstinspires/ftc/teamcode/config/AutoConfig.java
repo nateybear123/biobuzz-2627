@@ -11,9 +11,11 @@ public final class AutoConfig {
     public static double FEED_TIME_S = 1.5;
     /**
      * Longest wait for the turret to aim and the flywheel to reach speed before a volley. After it
-     * the blocker opens anyway, so the balls still leave the robot. Seconds.
+     * the blocker opens as soon as the flywheel is at speed, even if the aim is not settled. Seconds.
      */
     public static double READY_TIMEOUT_S = 2.0;
+    /** Extra wait after READY_TIMEOUT_S for the flywheel; then the blocker opens no matter what. Seconds. */
+    public static double FLYWHEEL_TIMEOUT_S = 1.5;
     /** Give up on a path after this long and move on (robot blocked), seconds. */
     public static double PATH_TIMEOUT_S = 6.0;
     /** Wait at the end of each intake path so the last balls get pulled in, seconds. */

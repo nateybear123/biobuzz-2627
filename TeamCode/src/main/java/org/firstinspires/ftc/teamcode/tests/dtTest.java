@@ -3,7 +3,9 @@ package org.firstinspires.ftc.teamcode.tests;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 import com.qualcomm.robotcore.hardware.DcMotor;
+import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.DcMotorSimple;
+import org.firstinspires.ftc.robotcore.external.navigation.CurrentUnit;
 
 @TeleOp(name = "dtTest", group = "Test")
 public class dtTest extends LinearOpMode {
@@ -55,6 +57,14 @@ public class dtTest extends LinearOpMode {
             telemetry.addData("BL", "%.2f", blPower);
             telemetry.addData("BR", "%.2f", brPower);
             telemetry.update();
+
+            for (DcMotor m : motors) {
+                telemetry.addData(
+                        m.getDeviceName() + m.getPortNumber(),
+                        "%.2f A",
+                        ((DcMotorEx) m).getCurrent(CurrentUnit.AMPS)
+                );
+            }
         }
 
         for (DcMotor m : motors) m.setPower(0);

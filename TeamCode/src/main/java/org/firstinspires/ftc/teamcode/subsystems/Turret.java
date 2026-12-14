@@ -13,8 +13,10 @@ import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
 import org.firstinspires.ftc.robotcore.external.navigation.Pose3D;
 import org.firstinspires.ftc.robotcore.external.navigation.Position;
 import org.firstinspires.ftc.teamcode.turret.AimConfig;
+import org.firstinspires.ftc.teamcode.turret.CellObservation;
 import org.firstinspires.ftc.teamcode.turret.FieldFrame;
 import org.firstinspires.ftc.teamcode.turret.GoalTracker;
+import org.firstinspires.ftc.teamcode.turret.OdometryAim;
 import org.firstinspires.ftc.teamcode.turret.TagSample;
 import org.firstinspires.ftc.teamcode.turret.TurretAxis;
 
@@ -116,90 +118,180 @@ public class Turret implements Mechanism {
 
     // ---------------------------------------------------------------- Camera-only tracking (no odometry)
 
-    /** Tracking holds its last target this long after the tags drop out of view, seconds. */
-    public static final double TAG_LOST_S = 0.5;
-    private double tagTarget = Double.NaN, tagRange = Double.NaN, tagSeenAt = Double.NEGATIVE_INFINITY;
+    /**
+     * Tracking holds its last target this long after the tags drop out of view, seconds. With a
+     * robot heading the hold stays pointed at the goal while the robot turns; without one it does not.
+     */
+    public static final double TAG_LOST_S = 1.5, TAG_LOST_NO_HEADING_S = 0.5;
+    /** Frames in a row the other CELL must read raised (while the locked one does not) to switch. */
+    public static final int TAG_SWITCH_FRAMES = 3;
+
+    /** Goal direction, turret angle + robot heading (radians), so it stays valid while the robot turns. */
+    private double tagWorld = Double.NaN, tagRange = Double.NaN, tagSeenAt = Double.NEGATIVE_INFINITY;
     private double tagStamp = Double.NaN;
-    private String tagNote = "No frame yet";
+    private String tagNote = "No frame yet", lockNote = "-";
+    /** 0 = audience CELL, 1 = far CELL of this alliance, -1 = none yet. */
+    private int lockedCell = -1, switchVotes;
+    // Recent turret angles, to aim from where the turret pointed when the frame was captured.
+    private final double[] angleTimes = new double[64], angles = new double[64], headings = new double[64];
+    private boolean useHeading;
+    private int angleCount, angleHead;
 
     /**
-     * One control step without a robot pose: turn to center this alliance's CELL tags in the
-     * Limelight image. Use instead of {@link #update}, never both. Distance comes from the tags.
+     * One control step without a robot pose: aim at this alliance's raised CELL using the Limelight
+     * alone. Use instead of {@link #update}, never both. Distance comes from the tags.
      *
-     * @param track        true = follow the tags; false = only manual power
-     * @param manualPower  operator override; nonzero takes over while held
-     * @param inhibit      hold the turret still
+     * @param track         true = follow the tags; false = only manual power
+     * @param manualPower   operator override; nonzero takes over while held
+     * @param inhibit       hold the turret still
+     * @param robotHeading  robot heading from an IMU, radians counterclockwise; NaN if none
+     * @param robotRate     robot turn rate, rad/s counterclockwise (0 if unknown)
      */
-    public void trackTags(boolean track, double manualPower, boolean inhibit) {
+    public void trackTags(boolean track, double manualPower, boolean inhibit, double robotHeading, double robotRate) {
         double now = now();
         aiming = false;
-        if (readTags(now) && axis.homed()) {
-            tagTarget = axis.angle() - Math.toRadians(lastTagTx) + Math.toRadians(VisionConfig.CAMERA_YAW_DEG);
+        boolean hasHeading = Double.isFinite(robotHeading);
+        if (hasHeading != useHeading) { angleCount = 0; tagWorld = Double.NaN; useHeading = hasHeading; }
+        double heading = hasHeading ? robotHeading : 0;
+        if (axis.homed()) recordAngle(now, axis.angle(), heading);
+        double[] seen = readTags(now); // {bearing from turret at capture, range, capture time}
+        if (seen != null) {
             tagSeenAt = now;
+            tagRange = seen[1];
+            // Turret angle + robot heading when the frame was captured, plus the bearing in it.
+            double then = angleAt(seen[2], angles), headingThen = angleAt(seen[2], headings);
+            // Without a zero there is no angle to aim at; axis.aim then reports why in status().
+            tagWorld = axis.homed() && Double.isFinite(then) ? then + headingThen + seen[0] : Double.NaN;
         }
-        boolean fresh = now - tagSeenAt <= TAG_LOST_S;
-        desired = fresh ? tagTarget : Double.NaN;
+        boolean fresh = now - tagSeenAt <= (hasHeading ? TAG_LOST_S : TAG_LOST_NO_HEADING_S);
+        double target = tagWorld - heading;
+        desired = fresh ? target : Double.NaN;
         distance = fresh ? tagRange : Double.NaN;
 
         if (inhibit) axis.stop();
         else if (manualPower != 0 || !track) axis.manual(manualPower);
-        else if (fresh && Double.isFinite(tagTarget)) {
-            axis.aim(tagTarget, 0);
-            aiming = true;
+        else if (fresh) {
+            // The robot turning one way means the turret must turn the other way at the same rate.
+            axis.aim(target, hasHeading && Double.isFinite(robotRate) ? -robotRate : 0); // Stops if not homed/calibrated.
+            aiming = axis.homed() && TurretConfig.calibrated();
         } else axis.stop();
     }
 
-    private double lastTagTx = Double.NaN;
-
-    /** True when a new frame shows this alliance's tags; picks the CELL cluster with the most tags. */
-    private boolean readTags(double now) {
-        if (camera == null) { tagNote = "Limelight not found"; return false; }
+    /**
+     * Reads a new frame and picks this alliance's CELL to aim at: the one whose tags read raised,
+     * staying on the locked CELL unless the other one reads raised for several frames.
+     * Returns {bearing (rad, counterclockwise from the barrel), range (in), capture time (s)} or null.
+     */
+    private double[] readTags(double now) {
+        if (camera == null) { tagNote = "Limelight not found"; return null; }
         LLResult result = camera.getLatestResult();
         if (result == null || result.getPipelineIndex() != VisionConfig.PIPELINE
-                || result.getStaleness() > VisionConfig.MAX_FRAME_AGE_MS) { tagNote = "No fresh frame"; return false; }
+                || result.getStaleness() > VisionConfig.MAX_FRAME_AGE_MS) { tagNote = "No fresh frame"; return null; }
         double stamp = result.getTimestamp();
-        if (stamp == tagStamp) return false;
+        if (stamp == tagStamp) return null;
         tagStamp = stamp;
-        int first = AimConfig.BLUE_ALLIANCE ? 38 : 30; // Red 30-37, blue 38-45 (two CELLs each).
-        // Index 0/1: this alliance's two CELL clusters. Index 2: every tag, for testing with any tag.
-        double[] sumTx = new double[3], sumRange = new double[3];
-        int[] count = new int[3], ranged = new int[3];
+        double captured = now - (result.getStaleness() + result.getCaptureLatency() + result.getTargetingLatency()) / 1000.0;
+
+        List<TagSample> tags = new ArrayList<>();
         StringBuilder ids = new StringBuilder();
         for (FiducialResult tag : result.getFiducialResults()) {
-            int id = tag.getFiducialId();
-            ids.append(id).append(' ');
-            int cluster = id >= first && id < first + 8 ? (id - first) / 4 : -1;
+            ids.append(tag.getFiducialId()).append(' ');
             Pose3D pose = tag.getTargetPoseCameraSpace();
-            Position p = pose == null ? null : pose.getPosition().toUnit(DistanceUnit.INCH);
-            for (int i : new int[]{cluster, 2}) {
-                if (i < 0) continue;
-                count[i]++;
-                sumTx[i] += tag.getTargetXDegrees();
-                if (p != null) {
-                    sumRange[i] += Math.hypot(p.x, p.z);
-                    ranged[i]++;
-                }
-            }
+            if (pose == null) continue;
+            Position p = pose.getPosition().toUnit(DistanceUnit.INCH);
+            tags.add(new TagSample(tag.getFiducialId(), p.x, p.y, p.z, tag.getTargetXDegrees()));
         }
+        if (tags.isEmpty()) {
+            tagNote = String.format("Camera running, no AprilTag in view (pipeline %d, type %s)",
+                    result.getPipelineIndex(), result.getPipelineType());
+            return null;
+        }
+
         String alliance = AimConfig.BLUE_ALLIANCE ? "blue" : "red";
-        int best = count[1] > count[0] ? 1 : 0;
-        if (count[best] == 0) {
-            if (count[2] == 0) { tagNote = "Camera running, no AprilTag in view"; return false; }
-            if (!VisionConfig.TRACK_ANY_TAG) {
-                tagNote = "Seeing IDs " + ids.toString().trim() + ", none are " + alliance + " CELL tags";
-                return false;
-            }
-            best = 2;
+        CellObservation.Result[] cells = {
+                CellObservation.observe(tags, AimConfig.firstTag(true)),
+                CellObservation.observe(tags, AimConfig.firstTag(false)),
+        };
+        int pick = pickCell(cells);
+        if (pick < 0) {
+            if (VisionConfig.TRACK_ANY_TAG) return anyTag(tags, ids, captured);
+            tagNote = "Seeing IDs " + ids.toString().trim() + ", none are " + alliance + " CELL tags (check alliance)";
+            return null;
         }
-        lastTagTx = sumTx[best] / count[best];
-        tagRange = ranged[best] > 0 ? sumRange[best] / ranged[best] : Double.NaN;
-        tagNote = "Tracking IDs " + ids.toString().trim()
-                + (best == 2 ? " (not " + alliance + " CELL tags: TRACK_ANY_TAG)" : "");
-        return Double.isFinite(lastTagTx);
+        CellObservation.Result cell = cells[pick];
+        lockNote = (pick == 0 ? "AUDIENCE" : "FAR") + " CELL, reads " + (cell.raised() ? "RAISED"
+                : cell.lowered() ? "lowered" : "unknown") + ", " + cell.tagCount + " tag(s)";
+        tagNote = "Tracking " + alliance + " " + lockNote + " | IDs " + ids.toString().trim();
+        return new double[]{Math.atan2(cell.left, cell.forward), Math.hypot(cell.forward, cell.left), captured};
+    }
+
+    private int pickCell(CellObservation.Result[] cells) {
+        boolean[] raised = new boolean[2];
+        for (int i = 0; i < 2; i++) raised[i] = cells[i] != null && cells[i].raised();
+        if (lockedCell < 0 || cells[lockedCell] == null) {
+            // Nothing locked, or the locked CELL is out of view: take a raised one, else the bigger view.
+            switchVotes = 0;
+            int pick = raised[0] != raised[1] ? (raised[0] ? 0 : 1)
+                    : cells[0] == null ? (cells[1] == null ? -1 : 1)
+                    : cells[1] == null ? 0 : cells[1].tagCount > cells[0].tagCount ? 1 : 0;
+            if (pick >= 0) lockedCell = pick;
+            return pick;
+        }
+        int other = 1 - lockedCell;
+        if (raised[other] && !raised[lockedCell]) {
+            if (++switchVotes >= TAG_SWITCH_FRAMES) {
+                lockedCell = other;
+                switchVotes = 0;
+            }
+        } else switchVotes = 0;
+        return lockedCell;
+    }
+
+    /** TRACK_ANY_TAG test mode: average bearing of every visible tag. */
+    private double[] anyTag(List<TagSample> tags, StringBuilder ids, double captured) {
+        double f = 0, l = 0;
+        for (TagSample tag : tags) {
+            double[] p = CellObservation.toTurret(tag);
+            f += p[0];
+            l += p[1];
+        }
+        tagNote = "Tracking IDs " + ids.toString().trim() + " (not this alliance's CELL tags: TRACK_ANY_TAG)";
+        lockNote = "any tag";
+        return new double[]{Math.atan2(l, f), Math.hypot(f, l) / tags.size(), captured};
+    }
+
+    private void recordAngle(double time, double angle, double heading) {
+        // Unwrap the heading so interpolation never crosses the +/-180 jump.
+        if (angleCount > 0) {
+            double last = headings[(angleHead - 1 + headings.length) % headings.length];
+            heading = last + OdometryAim.wrap(heading - last);
+        }
+        angleTimes[angleHead] = time;
+        angles[angleHead] = angle;
+        headings[angleHead] = heading;
+        angleHead = (angleHead + 1) % angles.length;
+        angleCount = Math.min(angleCount + 1, angles.length);
+    }
+
+    /** {@code angles} or {@code headings} at {@code time}, interpolated; the newest if out of range. */
+    private double angleAt(double time, double[] angles) {
+        if (angleCount == 0) return Double.NaN;
+        int newest = (angleHead - 1 + angles.length) % angles.length;
+        if (time >= angleTimes[newest]) return angles[newest];
+        for (int k = 1; k < angleCount; k++) {
+            int i = (newest - k + angles.length) % angles.length, j = (i + 1) % angles.length;
+            if (angleTimes[i] <= time) {
+                double span = angleTimes[j] - angleTimes[i];
+                return span <= 0 ? angles[i] : angles[i] + (angles[j] - angles[i]) * (time - angleTimes[i]) / span;
+            }
+        }
+        return angles[(newest - angleCount + 1 + angles.length) % angles.length];
     }
 
     public String tagNote() { return tagNote; }
-    public boolean tagsInView() { return now() - tagSeenAt <= TAG_LOST_S; }
+    /** Which CELL camera tracking is locked on and how it reads. */
+    public String lockNote() { return lockNote; }
+    public boolean tagsInView() { return now() - tagSeenAt <= (useHeading ? TAG_LOST_S : TAG_LOST_NO_HEADING_S); }
 
     // ---------------------------------------------------------------- Commands and controls
 
