@@ -23,6 +23,13 @@ public final class ShooterConfig {
     /** TeleOp target when the distance to the goal is unknown, ticks/s. */
     public static double FALLBACK_VELOCITY = 1500.0;
 
+    /** Opt in after measuring scoring shots in Shot Tuning. Copy final live values here. */
+    public static boolean USE_LINEAR_REGRESSION = false;
+    public static double REGRESSION_SLOPE = Double.NaN;
+    public static double REGRESSION_INTERCEPT = Double.NaN;
+    public static double REGRESSION_MIN_DISTANCE = Double.NaN;
+    public static double REGRESSION_MAX_DISTANCE = Double.NaN;
+
     /**
      * {distance in inches from turret pivot to CELL opening, velocity in ticks/s}. Linear
      * interpolation, clamped at both ends. PLACEHOLDER POINTS: run "Shot Tuning", record a

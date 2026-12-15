@@ -49,9 +49,16 @@ public final class DriveAim {
     public boolean poseSeeded() { return poseSeeded; }
     public String poseSource() { return poseSource; }
 
+    public String poseCoordinates() {
+        if (follower == null) return "Unavailable";
+        Pose pose = follower.pose();
+        return String.format("Pedro x %.1f, y %.1f, heading %.1f deg",
+                pose.x(), pose.y(), Math.toDegrees(pose.heading()));
+    }
+
     /**
-     * INIT, no motors move. gamepad2 D-pad left picks RED, right picks BLUE (red stands on the
-     * audience's left). gamepad2 X means "the robot is sitting at its start pose": it discards any
+     * INIT, no motors move. The supplied gamepad D-pad left picks RED, right picks BLUE (red stands on the
+     * audience's left). X / square means "the robot is sitting at its start pose": it discards any
      * pose left by AUTO and uses the configured one.
      */
     public void initLoop(Gamepad operator, Turret turret) {
@@ -82,7 +89,7 @@ public final class DriveAim {
         if (preferStored && PoseStorage.has()) {
             follower.setPose(PoseStorage.get());
             poseSeeded = true;
-            poseSource = "From AUTO (G2 X: robot is at start pose instead)";
+            poseSource = "From AUTO (INIT X / square: use start pose instead)";
             poseResetPending = true;
         } else if (AimConfig.startPoseSet()) {
             setFtcPose(AimConfig.startX(), AimConfig.startY(), AimConfig.startHeading());

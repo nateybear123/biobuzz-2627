@@ -41,6 +41,11 @@ public class Intake implements Mechanism {
 
     public double getSpeed() { return speed; }
 
+    /** Direct TeleOp intent; feeding still takes priority in periodic(). */
+    public void setRunning(boolean on, boolean reverse) {
+        targetPower = reverse ? -speed : on ? speed : 0.0;
+    }
+
     public Command changeSpeed(double deltaPower) {
         if (!Double.isFinite(deltaPower)) {
             throw new IllegalArgumentException("Speed change must be finite");

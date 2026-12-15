@@ -4,7 +4,6 @@ import org.firstinspires.ftc.teamcode.config.ShooterConfig;
 import org.firstinspires.ftc.teamcode.config.TurretConfig;
 import org.firstinspires.ftc.teamcode.dashboard.PidTelemetry;
 import org.firstinspires.ftc.teamcode.dashboard.SlothboardTelemetry;
-import org.firstinspires.ftc.teamcode.subsystems.Turret;
 import org.firstinspires.ftc.teamcode.turret.AimConfig;
 import org.firstinspires.ftc.teamcode.turret.ShotGate;
 import org.firstinspires.ftc.teamcode.turret.ShotTable;
@@ -16,29 +15,20 @@ import dev.nextftc.robot.opmode.NextTeleop;
 import dev.nextftc.robot.triggers.CommandGamepad;
 
 /**
- * Driver (gamepad1): left stick drive, right stick X turn, field-centric. BACK = robot is at the
- * configured start pose, reset odometry. Both stick buttons = robot faces straight away from your
- * alliance wall, reset heading only. A = flower pulley down / up.
- *
- * Operator (gamepad2):
- *   INIT  - D-pad left RED / right BLUE. X = robot is at its start pose (drop any AUTO pose).
- *           START = home the turret now (only before the match, never in the AUTO-to-TELEOP gap;
- *           otherwise it homes on PLAY). BACK cancels.
- *   Left stick button (any time the turret is not homed): turret is pointing straight forward.
- *   A/B/X intake on/off/reverse, D-pad up/down intake speed.
- *   Right bumper: flywheel on, speed from distance. Left bumper: flywheel off.
- *   Hold right trigger: SHOOT. Flywheel spins up; once the turret is aimed and the flywheel is
- *   at speed the pollen blocker opens and the intake feeds; both stop when released.
- *   Hold left trigger: force the blocker open (override when aiming is not calibrated).
- *   Y: switch CELL. D-pad left: odometry only. D-pad right: odometry + Limelight.
- *   START: re-home turret on the limit switch. Right stick X: manual turret. Hold BACK: freeze turret.
+ * Single driver, gamepad1 (PlayStation labels): sticks drive/turn; R2 shoot; L2 force feed;
+ * R1 toggle intake; hold L1 reverse; triangle switch CELL; square pre-spin; circle stop
+ * intake/flywheel and close blocker; cross toggle ramp; D-pad left/right manual turret.
+ * Both stick buttons reset heading. BACK retains the start-pose reset (robot must be at START).
+ * INIT: D-pad left/right alliance; square use start pose; START re-zero; BACK cancel homing;
+ * left stick button confirm forward zero when no valid sensor zero exists.
  */
 @NextTeleop(name = "Qual TeleOp", group = "Qualifiers")
 public class QualTeleOp extends NextOpMode {
     private final QualRobot robot;
     private final DriveAim drive;
     private final ShotGate gate = new ShotGate();
-    private boolean autoFlywheel, lastStart;
+    private final TeleOpControls controls = new TeleOpControls();
+    private boolean lastStart;
 
     // NextFTC constructs this when INIT is pressed and injects the robot.
     public QualTeleOp(QualRobot robot) {
@@ -51,16 +41,19 @@ public class QualTeleOp extends NextOpMode {
 
     @Override
     public void disabledPeriodic() {
-        drive.initLoop(gamepad2, robot.turret);
-        if (gamepad2.start && !lastStart) robot.turret.startHoming(); // Before the match only.
-        lastStart = gamepad2.start;
-        robot.turret.initLoop(gamepad2.back);
-        if (gamepad2.left_stick_button) robot.turret.confirmForwardZero();
-        Telemetry.log("Alliance", AimConfig.BLUE_ALLIANCE ? "BLUE (G2 D-pad to change)" : "RED (G2 D-pad to change)");
+        drive.initLoop(gamepad1, robot.turret);
+        if (gamepad1.start && !lastStart) robot.turret.startHoming(); // Before the match only.
+        lastStart = gamepad1.start;
+        robot.turret.initLoop(gamepad1.back);
+        if (gamepad1.left_stick_button) robot.turret.confirmForwardZero();
+        Telemetry.log("Alliance", AimConfig.BLUE_ALLIANCE ? "BLUE (G1 D-pad to change)" : "RED (G1 D-pad to change)");
         Telemetry.log("Pose", drive.poseSource());
+        Telemetry.log("Robot coordinates", drive.poseCoordinates());
+        Telemetry.log("Turret angle (forward = 0 deg)", robot.turret.angleDegrees());
+        Telemetry.log("Start CELL", robot.turret.targetName());
         Telemetry.log("Turret", robot.turret.homing() || robot.turret.homed() ? robot.turret.status()
-                : robot.turret.hasHomeSwitch() ? "Homes on PLAY (G2 START homes now, pre-match only)"
-                : "Point forward, press G2 left stick button");
+                : robot.turret.hasHomeSwitch() ? "Homes on PLAY (G1 START homes now, pre-match only)"
+                : "Point forward, press G1 left stick button");
         if (drive.error() != null) Telemetry.log("Drive", drive.error());
         Telemetry.log("Status", "Ready - press PLAY");
     }
@@ -72,51 +65,42 @@ public class QualTeleOp extends NextOpMode {
         new CommandGamepad(gamepad1).a().onTrue(robot.flowerIntakePulley.toggle());
         if (!robot.turret.homed() && !robot.turret.homing() && robot.turret.hasHomeSwitch()) robot.turret.startHoming();
 
-        CommandGamepad operator = new CommandGamepad(gamepad2);
-        operator.a().onTrue(robot.intake.turnOn());
-        operator.b().onTrue(robot.intake.turnOff());
-        operator.x().onTrue(robot.intake.reverse());
-        operator.dpadUp().onTrue(robot.intake.increaseSpeed());
-        operator.dpadDown().onTrue(robot.intake.decreaseSpeed());
-
-        operator.rightBumper().onTrue(robot.flywheel.instant(() -> autoFlywheel = true));
-        operator.leftBumper().onTrue(robot.flywheel.instant(() -> {
-            autoFlywheel = false;
-            robot.flywheel.stopImmediately();
-        }));
-
-        operator.y().onTrue(robot.turret.switchTarget());
-        operator.dpadLeft().onTrue(robot.turret.setModeCommand(Turret.Mode.ODOMETRY));
-        operator.dpadRight().onTrue(robot.turret.setModeCommand(Turret.Mode.ODOMETRY_AND_CAMERA));
-        operator.start().onTrue(robot.turret.home());
+        CommandGamepad driver = new CommandGamepad(gamepad1);
+        driver.y().onTrue(robot.turret.switchTarget());
         // No turret power commands: Turret.update below is the only turret motor writer.
     }
 
     @Override
     public void periodic() {
         drive.drive(gamepad1);
-        if (gamepad2.left_stick_button) robot.turret.confirmForwardZero(); // Only if not homed.
-        double input = gamepad2.right_stick_x;
-        drive.aim(robot.turret, Math.abs(input) < 0.1 ? 0 : -input * TurretConfig.MANUAL_POWER, gamepad2.back);
+        // D-pad manual override; release to resume automatic aiming. Both directions cancel.
+        double manual = (gamepad1.dpad_left ? 1 : 0) - (gamepad1.dpad_right ? 1 : 0);
+        drive.aim(robot.turret, manual * TurretConfig.MANUAL_POWER, false);
 
-        boolean shoot = gamepad2.right_trigger > 0.5;
-        boolean forceOpen = gamepad2.left_trigger > 0.5;
-        if (shoot) autoFlywheel = true;
-        if (autoFlywheel) {
+        controls.update(gamepad1.right_bumper, gamepad1.x, gamepad1.b,
+                gamepad1.left_bumper, gamepad1.right_trigger > 0.5, gamepad1.left_trigger > 0.5);
+        if (controls.flywheelOn) {
             double velocity = ShotTable.velocityFor(robot.turret.distanceToGoal());
             robot.flywheel.setTargetVelocity(Double.isFinite(velocity) ? velocity : ShooterConfig.FALLBACK_VELOCITY);
+        } else {
+            robot.flywheel.stopImmediately();
         }
         boolean ready = robot.turret.readyToShoot(robot.flywheel);
-        robot.pollenBlocker.setOpen(gate.update(System.nanoTime() / 1e9, shoot, forceOpen, ready));
-        robot.intake.setFeeding(gate.isOpen()); // The intake carries balls into the flywheel.
+        robot.pollenBlocker.setOpen(gate.update(System.nanoTime() / 1e9,
+                controls.shoot, controls.forceFeed, ready));
+        robot.intake.setRunning(controls.intakeOn, controls.reverse);
+        robot.intake.setFeeding(gate.isOpen());
 
-        // NextFTC updates mechanisms, commands, triggers, and te lemetry after this.
+        // NextFTC updates mechanisms, commands, triggers, and telemetry after this.
         if (drive.error() != null) Telemetry.log("Drive", drive.error());
         Telemetry.log("READY TO SHOOT", ready);
         Telemetry.log("Blocker / feeding", gate.isOpen() ? "OPEN / feeding" : "closed");
         Telemetry.log("Flower pulley", robot.flowerIntakePulley.isDown() ? "DOWN" : "up");
         Telemetry.log("Target CELL", robot.turret.targetName());
         Telemetry.log("Turret", robot.turret.status());
+        Telemetry.log("Turret angle / target / power", String.format("%.1f / %.1f deg / %.2f",
+                robot.turret.angleDegrees(), robot.turret.targetDegrees(), robot.turret.motorPower()));
+        if (!drive.poseSeeded()) Telemetry.log("AIM BLOCKED", "No robot pose: automatic aiming unavailable");
         Telemetry.log("Turret mode", robot.turret.getMode());
         Telemetry.log("Vision", robot.turret.visionLocked() ? "Locked" : robot.turret.tracker().lastFrameNote());
         Telemetry.log("Distance (in)", robot.turret.distanceToGoal());
@@ -125,6 +109,7 @@ public class QualTeleOp extends NextOpMode {
                 robot.flywheel.getGoalVelocity(), robot.flywheel.getCurrentVelocity()));
         Telemetry.log("Intake power", robot.intake.getPower());
         Telemetry.log("Pose", drive.poseSource());
+        Telemetry.log("Robot coordinates", drive.poseCoordinates());
         PidTelemetry.log(robot);
     }
 
