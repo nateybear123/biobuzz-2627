@@ -1,0 +1,323 @@
+{
+  "version": "2.0.0",
+  "timestamp": "2026-12-15T02:52:32.869Z",
+  "startPoint": {
+    "x": 56,
+    "y": 24,
+    "locked": false,
+    "headingDeg": 90
+  },
+  "lines": [
+    {
+      "id": "line-mv2p3epe-obytd5",
+      "color": "#56656B",
+      "name": "South To North",
+      "locked": false,
+      "waitBeforeMs": 0,
+      "waitAfterMs": 0,
+      "waitBeforeName": "",
+      "waitAfterName": "",
+      "kind": "atomic",
+      "endPoint": {
+        "x": 56,
+        "y": 120
+      },
+      "controlPoints": [
+        {
+          "x": 10,
+          "y": 24
+        },
+        {
+          "x": 10,
+          "y": 120
+        }
+      ],
+      "heading": {
+        "type": "linear",
+        "reverse": false,
+        "degrees": 270,
+        "startDeg": 270,
+        "endDeg": 90,
+        "piecewiseHeading": {
+          "segments": [
+            {
+              "startProgress": 0,
+              "endProgress": 1,
+              "interpolationType": "linear",
+              "reversed": false,
+              "parameters": {
+                "startDeg": 0,
+                "endDeg": 0
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "line-mxngwmis-zh7ljd",
+      "color": "#76b7b2",
+      "name": "North To Park",
+      "locked": false,
+      "waitBeforeMs": 0,
+      "waitAfterMs": 0,
+      "waitBeforeName": "",
+      "waitAfterName": "",
+      "kind": "atomic",
+      "endPoint": {
+        "x": 10,
+        "y": 108
+      },
+      "controlPoints": [],
+      "heading": {
+        "type": "constant",
+        "reverse": true,
+        "degrees": 90,
+        "startDeg": 0,
+        "endDeg": 0,
+        "piecewiseHeading": {
+          "segments": [
+            {
+              "startProgress": 0,
+              "endProgress": 1,
+              "interpolationType": "linear",
+              "reversed": false,
+              "parameters": {
+                "startDeg": 0,
+                "endDeg": 0
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "line-mxngwmms-flq8of",
+      "color": "#edc948",
+      "name": "Park To North",
+      "locked": false,
+      "waitBeforeMs": 0,
+      "waitAfterMs": 0,
+      "waitBeforeName": "",
+      "waitAfterName": "",
+      "kind": "atomic",
+      "endPoint": {
+        "x": 56,
+        "y": 120
+      },
+      "controlPoints": [],
+      "heading": {
+        "type": "constant",
+        "reverse": true,
+        "degrees": 90,
+        "startDeg": 0,
+        "endDeg": 0,
+        "piecewiseHeading": {
+          "segments": [
+            {
+              "startProgress": 0,
+              "endProgress": 1,
+              "interpolationType": "linear",
+              "reversed": false,
+              "parameters": {
+                "startDeg": 0,
+                "endDeg": 0
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "line-mxngwmr4-wsxsmi",
+      "color": "#b07aa1",
+      "name": "North To South",
+      "locked": false,
+      "waitBeforeMs": 0,
+      "waitAfterMs": 0,
+      "waitBeforeName": "",
+      "waitAfterName": "",
+      "kind": "atomic",
+      "endPoint": {
+        "x": 56,
+        "y": 24
+      },
+      "controlPoints": [
+        {
+          "x": 10,
+          "y": 120
+        },
+        {
+          "x": 10,
+          "y": 24
+        }
+      ],
+      "heading": {
+        "type": "linear",
+        "reverse": true,
+        "degrees": 0,
+        "startDeg": 90,
+        "endDeg": 270,
+        "piecewiseHeading": {
+          "segments": [
+            {
+              "startProgress": 0,
+              "endProgress": 1,
+              "interpolationType": "linear",
+              "reversed": false,
+              "parameters": {
+                "startDeg": 0,
+                "endDeg": 0
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "line-mxngwmva-zwhteg",
+      "color": "#e15759",
+      "name": "South To Park",
+      "locked": false,
+      "waitBeforeMs": 0,
+      "waitAfterMs": 0,
+      "waitBeforeName": "",
+      "waitAfterName": "",
+      "kind": "atomic",
+      "endPoint": {
+        "x": 10,
+        "y": 108
+      },
+      "controlPoints": [
+        {
+          "x": 10,
+          "y": 24
+        },
+        {
+          "x": 26,
+          "y": 75
+        },
+        {
+          "x": 26,
+          "y": 108
+        }
+      ],
+      "heading": {
+        "type": "linear",
+        "reverse": true,
+        "degrees": 0,
+        "startDeg": 270,
+        "endDeg": 90,
+        "piecewiseHeading": {
+          "segments": [
+            {
+              "startProgress": 0,
+              "endProgress": 1,
+              "interpolationType": "linear",
+              "reversed": false,
+              "parameters": {
+                "startDeg": 0,
+                "endDeg": 0
+              }
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "shapes": [
+    {
+      "id": "triangle-1",
+      "name": "Red Goal",
+      "vertices": [
+        {
+          "x": 141.5,
+          "y": 70
+        },
+        {
+          "x": 141.5,
+          "y": 141.5
+        },
+        {
+          "x": 118.3,
+          "y": 141.5
+        },
+        {
+          "x": 135.5,
+          "y": 118
+        },
+        {
+          "x": 136.3,
+          "y": 70.2
+        }
+      ],
+      "color": "#dc2626",
+      "fillColor": "#ff6b6b"
+    },
+    {
+      "id": "triangle-2",
+      "name": "Blue Goal",
+      "vertices": [
+        {
+          "x": 6.2,
+          "y": 116.9
+        },
+        {
+          "x": 25,
+          "y": 141.5
+        },
+        {
+          "x": 0,
+          "y": 141.5
+        },
+        {
+          "x": 0,
+          "y": 70
+        },
+        {
+          "x": 6,
+          "y": 70
+        }
+      ],
+      "color": "#2563eb",
+      "fillColor": "#60a5fa"
+    }
+  ],
+  "sequence": [
+    {
+      "kind": "path",
+      "lineId": "line-mv2p3epe-obytd5"
+    },
+    {
+      "kind": "path",
+      "lineId": "line-mxngwmis-zh7ljd"
+    },
+    {
+      "kind": "path",
+      "lineId": "line-mxngwmms-flq8of"
+    },
+    {
+      "kind": "path",
+      "lineId": "line-mxngwmr4-wsxsmi"
+    },
+    {
+      "kind": "path",
+      "lineId": "line-mxngwmva-zwhteg"
+    }
+  ],
+  "fieldPoints": [],
+  "robot": {
+    "forwardVelocity": 90,
+    "strafeVelocity": 80,
+    "aVelocity": 3.141592653589793,
+    "kFriction": 0.1,
+    "rLength": 17.5,
+    "rWidth": 17.5,
+    "drivetrainOffsetX": 0,
+    "drivetrainOffsetY": 0,
+    "safetyMargin": 1,
+    "maxAcceleration": 70,
+    "maxDeceleration": 85
+  },
+  "activePaths": []
+}

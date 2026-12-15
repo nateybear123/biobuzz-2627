@@ -264,5 +264,12 @@ public final class GoalTracker {
     public CellObservation.Orientation otherSeen() { return otherSeen; }
     public int selectedTags() { return selectedTags; }
     public int autoSwitches() { return autoSwitches; }
+    /**
+     * The camera currently sees evidence of a HIVE tip that has not yet been confirmed (the
+     * selected CELL reads lowered, or the other one reads raised). Used by AUTO to pause feeding.
+     */
+    public boolean tipSuspected(double now) {
+        return Double.isFinite(candidateSince) && now - lastEvidence <= VisionConfig.SWITCH_CONFIRM_S;
+    }
     public String lastFrameNote() { return lastFrameNote; }
 }

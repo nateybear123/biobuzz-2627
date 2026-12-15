@@ -30,12 +30,12 @@ public final class AimConfig {
     public static boolean BLUE_START_AUDIENCE_RAISED = false;
 
     /**
-     * MEASURE: robot start pose in the FTC frame (inches, degrees). NaN disables aiming.
-     * RED is a TEST pose for now: 48 in straight behind the red audience CELL aim point
-     * (15.767, -12.75), facing it. Replace with the real match start pose.
+     * Robot start pose in the FTC frame (inches, degrees). NaN disables aiming.
+     * Same spot as the autonomous START (AutoLocations, Pedro red (56, 9, 270), blue (88, 135, 90)):
+     * intake against the audience wall (red) / back wall (blue), back to the HIVE.
      */
-    public static double RED_START_X = -32.233, RED_START_Y = -12.75, RED_START_HEADING_DEG = 0;
-    public static double BLUE_START_X = Double.NaN, BLUE_START_Y = Double.NaN, BLUE_START_HEADING_DEG = Double.NaN;
+    public static double RED_START_X = 63, RED_START_Y = -16, RED_START_HEADING_DEG = 0;
+    public static double BLUE_START_X = -63, BLUE_START_Y = 16, BLUE_START_HEADING_DEG = 180;
 
     // ---------------------------------------------------------------- HIVE geometry
     // Nominal values derived from manual TU06 figures 9-8 to 9-10. MEASURE on the real field: the

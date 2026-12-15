@@ -1,4 +1,4 @@
-package org.firstinspires.ftc.teamcode.qualifiers;
+package org.firstinspires.ftc.teamcode.qualifiers.autonomous.oldauto;
 
 import static com.pedropathing.ivy.commands.Commands.instant;
 import static com.pedropathing.ivy.groups.Groups.sequential;
@@ -16,6 +16,7 @@ import org.firstinspires.ftc.teamcode.dashboard.PoseHistory;
 import org.firstinspires.ftc.teamcode.dashboard.SlothboardTelemetry;
 import org.firstinspires.ftc.teamcode.pedro.Constants;
 import org.firstinspires.ftc.teamcode.pedro.PoseStorage;
+import org.firstinspires.ftc.teamcode.qualifiers.QualRobot;
 import org.firstinspires.ftc.teamcode.turret.AimConfig;
 import org.firstinspires.ftc.teamcode.turret.ShotGate;
 import org.firstinspires.ftc.teamcode.turret.ShotTable;

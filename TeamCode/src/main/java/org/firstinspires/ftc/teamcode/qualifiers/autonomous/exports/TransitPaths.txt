@@ -1,0 +1,47 @@
+import static com.pedropathing.api.Paths.*;
+import com.pedropathing.api.Paths;
+
+import com.pedropathing.api.PoseFactory;
+import com.pedropathing.math.Pose;
+import com.pedropathing.paths.Path;
+
+public class Paths {
+
+    private final PoseFactory poseFactory = PoseFactory.degrees();
+
+    private final Pose start = poseFactory.of(56, 24, 270);
+    private final Pose southToNorth = poseFactory.of(56, 120, 90);
+    private final Pose southToNorthControl1 = poseFactory.of(10, 24, 0);
+    private final Pose southToNorthControl2 = poseFactory.of(10, 120, 0);
+    private final Pose northToPark = poseFactory.of(10, 108, 90);
+    private final Pose parkToNorth = poseFactory.of(56, 120, 90);
+    private final Pose northToSouthStart = poseFactory.of(56, 120, 90);
+    private final Pose northToSouth = poseFactory.of(56, 24, 270);
+    private final Pose northToSouthControl1 = poseFactory.of(10, 120, 0);
+    private final Pose northToSouthControl2 = poseFactory.of(10, 24, 0);
+    private final Pose southToParkStart = poseFactory.of(56, 24, 270);
+    private final Pose southToPark = poseFactory.of(10, 108, 90);
+    private final Pose southToParkControl1 = poseFactory.of(10, 24, 0);
+    private final Pose southToParkControl2 = poseFactory.of(26, 75, 0);
+    private final Pose southToParkControl3 = poseFactory.of(26, 108, 0);
+
+    public Path southToNorth() {
+        return Paths.curve(start, southToNorthControl1, southToNorthControl2, southToNorth).linear(start, southToNorth);
+    }
+
+    public Path northToPark() {
+        return Paths.line(southToNorth, northToPark).constant(northToPark);
+    }
+
+    public Path parkToNorth() {
+        return Paths.line(northToPark, parkToNorth).constant(parkToNorth);
+    }
+
+    public Path northToSouth() {
+        return Paths.curve(northToSouthStart, northToSouthControl1, northToSouthControl2, northToSouth).linear(northToSouthStart, northToSouth);
+    }
+
+    public Path southToPark() {
+        return Paths.curve(southToParkStart, southToParkControl1, southToParkControl2, southToParkControl3, southToPark).linear(southToParkStart, southToPark);
+    }
+}

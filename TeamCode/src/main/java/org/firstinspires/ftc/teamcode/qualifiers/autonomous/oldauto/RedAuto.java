@@ -1,4 +1,6 @@
-package org.firstinspires.ftc.teamcode.qualifiers;
+package org.firstinspires.ftc.teamcode.qualifiers.autonomous.oldauto;
+
+import org.firstinspires.ftc.teamcode.qualifiers.QualRobot;
 
 import dev.nextftc.robot.opmode.NextAutonomous;
 

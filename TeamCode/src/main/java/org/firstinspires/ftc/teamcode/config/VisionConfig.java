@@ -23,11 +23,11 @@ public final class VisionConfig {
      * Set true once the camera pose below is measured and "Seen tag row" matches the field in the
      * vision test. Until then the camera only detects HIVE tips and does not move the aim.
      */
-    public static boolean CAMERA_CALIBRATED = false;
+    public static boolean CAMERA_CALIBRATED = true;
     /** MEASURE: camera tilt up (positive) and yaw left (positive) relative to the barrel. */
-    public static double CAMERA_PITCH_DEG = 0, CAMERA_YAW_DEG = 0;
+    public static double CAMERA_PITCH_DEG = 39, CAMERA_YAW_DEG = -5;
     /** MEASURE: camera lens position relative to the turret pivot, inches. */
-    public static double CAMERA_FORWARD = 0, CAMERA_LEFT = 0;
+    public static double CAMERA_FORWARD = -4, CAMERA_LEFT = 0;
 
     // ---------------------------------------------------------------- Frame and tag filtering
     public static long MAX_FRAME_AGE_MS = 150;

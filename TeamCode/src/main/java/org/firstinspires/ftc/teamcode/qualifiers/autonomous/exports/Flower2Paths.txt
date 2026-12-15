@@ -1,0 +1,48 @@
+import static com.pedropathing.api.Paths.*;
+import com.pedropathing.api.Paths;
+
+import com.pedropathing.api.PoseFactory;
+import com.pedropathing.math.Pose;
+import com.pedropathing.paths.Path;
+
+public class Paths {
+
+    private final PoseFactory poseFactory = PoseFactory.degrees();
+
+    private final Pose start = poseFactory.of(56, 24, 270);
+    private final Pose southToFlower2 = poseFactory.of(48, 120, 90);
+    private final Pose southToFlower2Control1 = poseFactory.of(10, 24, 0);
+    private final Pose southToFlower2Control2 = poseFactory.of(10, 120, 0);
+    private final Pose flower2Intake = poseFactory.of(48, 132, 90);
+    private final Pose flower2Retreat = poseFactory.of(48, 120, 90);
+    private final Pose flower2ToNorth = poseFactory.of(56, 120, 90);
+    private final Pose northToFlower2 = poseFactory.of(48, 120, 90);
+    private final Pose flower2ToSouthStart = poseFactory.of(48, 120, 90);
+    private final Pose flower2ToSouth = poseFactory.of(56, 24, 270);
+    private final Pose flower2ToSouthControl1 = poseFactory.of(10, 120, 0);
+    private final Pose flower2ToSouthControl2 = poseFactory.of(10, 24, 0);
+
+    public Path southToFlower2() {
+        return Paths.curve(start, southToFlower2Control1, southToFlower2Control2, southToFlower2).linear(start, southToFlower2);
+    }
+
+    public Path flower2Intake() {
+        return Paths.line(southToFlower2, flower2Intake).constant(flower2Intake);
+    }
+
+    public Path flower2Retreat() {
+        return Paths.line(flower2Intake, flower2Retreat).constant(flower2Retreat);
+    }
+
+    public Path flower2ToNorth() {
+        return Paths.line(flower2Retreat, flower2ToNorth).constant(flower2ToNorth);
+    }
+
+    public Path northToFlower2() {
+        return Paths.line(flower2ToNorth, northToFlower2).constant(northToFlower2);
+    }
+
+    public Path flower2ToSouth() {
+        return Paths.curve(flower2ToSouthStart, flower2ToSouthControl1, flower2ToSouthControl2, flower2ToSouth).linear(flower2ToSouthStart, flower2ToSouth);
+    }
+}

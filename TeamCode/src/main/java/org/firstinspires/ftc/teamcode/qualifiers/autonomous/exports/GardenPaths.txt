@@ -1,0 +1,53 @@
+import static com.pedropathing.api.Paths.*;
+import com.pedropathing.api.Paths;
+
+import com.pedropathing.api.PoseFactory;
+import com.pedropathing.math.Pose;
+import com.pedropathing.paths.Path;
+
+public class Paths {
+
+    private final PoseFactory poseFactory = PoseFactory.degrees();
+
+    private final Pose start = poseFactory.of(56, 24, 90);
+    private final Pose southToGarden = poseFactory.of(24, 24, 270);
+    private final Pose gardenIntake = poseFactory.of(10, 9, 270);
+    private final Pose gardenIntakeControl1 = poseFactory.of(10, 24, 0);
+    private final Pose gardenIntakeControl2 = poseFactory.of(10, 18, 0);
+    private final Pose gardenRetreat = poseFactory.of(24, 24, 270);
+    private final Pose gardenRetreatControl1 = poseFactory.of(10, 18, 0);
+    private final Pose gardenRetreatControl2 = poseFactory.of(10, 24, 0);
+    private final Pose gardentoNorthStart = poseFactory.of(24, 24, 270);
+    private final Pose gardentoNorth = poseFactory.of(56, 120, 90);
+    private final Pose gardentoNorthControl1 = poseFactory.of(20, 48, 0);
+    private final Pose gardentoNorthControl2 = poseFactory.of(10, 120, 0);
+    private final Pose northtoGardenStart = poseFactory.of(56, 120, 90);
+    private final Pose northtoGarden = poseFactory.of(24, 24, 270);
+    private final Pose northtoGardenControl1 = poseFactory.of(10, 120, 0);
+    private final Pose northtoGardenControl2 = poseFactory.of(20, 48, 0);
+    private final Pose gardentoSouth = poseFactory.of(56, 24, 270);
+
+    public Path southToGarden() {
+        return Paths.line(start, southToGarden).constant(southToGarden);
+    }
+
+    public Path gardenIntake() {
+        return Paths.curve(southToGarden, gardenIntakeControl1, gardenIntakeControl2, gardenIntake).constant(gardenIntake);
+    }
+
+    public Path gardenRetreat() {
+        return Paths.curve(gardenIntake, gardenRetreatControl1, gardenRetreatControl2, gardenRetreat).constant(gardenRetreat);
+    }
+
+    public Path gardentoNorth() {
+        return Paths.curve(gardentoNorthStart, gardentoNorthControl1, gardentoNorthControl2, gardentoNorth).linear(gardentoNorthStart, gardentoNorth);
+    }
+
+    public Path northtoGarden() {
+        return Paths.curve(northtoGardenStart, northtoGardenControl1, northtoGardenControl2, northtoGarden).linear(northtoGardenStart, northtoGarden);
+    }
+
+    public Path gardentoSouth() {
+        return Paths.line(northtoGarden, gardentoSouth).constant(gardentoSouth);
+    }
+}

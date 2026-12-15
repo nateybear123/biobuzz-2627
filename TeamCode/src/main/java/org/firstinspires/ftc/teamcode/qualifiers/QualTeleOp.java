@@ -17,7 +17,8 @@ import dev.nextftc.robot.triggers.CommandGamepad;
 
 /**
  * Driver (gamepad1): left stick drive, right stick X turn, field-centric. BACK = robot is at the
- * configured start pose, reset odometry. A = flower pulley down / up.
+ * configured start pose, reset odometry. Both stick buttons = robot faces straight away from your
+ * alliance wall, reset heading only. A = flower pulley down / up.
  *
  * Operator (gamepad2):
  *   INIT  - D-pad left RED / right BLUE. X = robot is at its start pose (drop any AUTO pose).

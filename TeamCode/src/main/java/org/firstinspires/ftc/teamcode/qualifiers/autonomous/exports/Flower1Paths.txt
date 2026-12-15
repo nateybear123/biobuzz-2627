@@ -1,0 +1,54 @@
+import static com.pedropathing.api.Paths.*;
+import com.pedropathing.api.Paths;
+
+import com.pedropathing.api.PoseFactory;
+import com.pedropathing.math.Pose;
+import com.pedropathing.paths.Path;
+
+public class Paths {
+
+    private final PoseFactory poseFactory = PoseFactory.degrees();
+
+    private final Pose start = poseFactory.of(56, 24, 270);
+    private final Pose southToFlower1 = poseFactory.of(26, 48, 180);
+    private final Pose southToFlower1Control1 = poseFactory.of(26, 24, 0);
+    private final Pose flower1Intake = poseFactory.of(11, 48, 180);
+    private final Pose flower1Retreat = poseFactory.of(26, 48, 180);
+    private final Pose flower1ToNorthStart = poseFactory.of(26, 48, 180);
+    private final Pose flower1ToNorth = poseFactory.of(56, 120, 90);
+    private final Pose flower1ToNorthControl1 = poseFactory.of(20, 72, 0);
+    private final Pose flower1ToNorthControl2 = poseFactory.of(18, 120, 0);
+    private final Pose flower1ToNorthControl3 = poseFactory.of(38, 120, 0);
+    private final Pose northToFlower1Start = poseFactory.of(56, 120, 90);
+    private final Pose northToFlower1 = poseFactory.of(26, 48, 180);
+    private final Pose northToFlower1Control1 = poseFactory.of(38, 120, 0);
+    private final Pose northToFlower1Control2 = poseFactory.of(18, 120, 0);
+    private final Pose northToFlower1Control3 = poseFactory.of(20, 72, 0);
+    private final Pose flower1ToSouthStart = poseFactory.of(26, 48, 180);
+    private final Pose flower1ToSouth = poseFactory.of(56, 24, 270);
+    private final Pose flower1ToSouthControl1 = poseFactory.of(26, 24, 0);
+
+    public Path southToFlower1() {
+        return Paths.curve(start, southToFlower1Control1, southToFlower1).linear(start, southToFlower1);
+    }
+
+    public Path flower1Intake() {
+        return Paths.line(southToFlower1, flower1Intake).constant(flower1Intake);
+    }
+
+    public Path flower1Retreat() {
+        return Paths.line(flower1Intake, flower1Retreat).constant(flower1Retreat);
+    }
+
+    public Path flower1ToNorth() {
+        return Paths.curve(flower1ToNorthStart, flower1ToNorthControl1, flower1ToNorthControl2, flower1ToNorthControl3, flower1ToNorth).linear(flower1ToNorthStart, flower1ToNorth);
+    }
+
+    public Path northToFlower1() {
+        return Paths.curve(northToFlower1Start, northToFlower1Control1, northToFlower1Control2, northToFlower1Control3, northToFlower1).linear(northToFlower1Start, northToFlower1);
+    }
+
+    public Path flower1ToSouth() {
+        return Paths.curve(flower1ToSouthStart, flower1ToSouthControl1, flower1ToSouth).linear(flower1ToSouthStart, flower1ToSouth);
+    }
+}

@@ -1,0 +1,18 @@
+import static com.pedropathing.api.Paths.*;
+import com.pedropathing.api.Paths;
+
+import com.pedropathing.api.PoseFactory;
+import com.pedropathing.math.Pose;
+import com.pedropathing.paths.Path;
+
+public class Paths {
+
+    private final PoseFactory poseFactory = PoseFactory.degrees();
+
+    private final Pose start = poseFactory.of(56, 9, 90);
+    private final Pose starttoSouth = poseFactory.of(56, 24, 270);
+
+    public Path starttoSouth() {
+        return Paths.line(start, starttoSouth).constant(starttoSouth);
+    }
+}

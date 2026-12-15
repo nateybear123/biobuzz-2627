@@ -24,9 +24,9 @@ public final class DriveAim {
     private final Follower follower;
     private final String error;
     private final PoseHistory history = new PoseHistory();
-    private boolean poseSeeded;
+    private boolean poseSeeded, headingSet;
     private String poseSource = "None";
-    private boolean lastSelect, lastReset, lastAtStart, poseResetPending;
+    private boolean lastSelect, lastReset, lastHeadingReset, lastAtStart, poseResetPending;
     // Last stick commands after DriveConfig scaling and acceleration limiting.
     private double lastForward, lastStrafe, lastTurn, lastDriveTime = Double.NaN;
 
@@ -102,6 +102,8 @@ public final class DriveAim {
     /**
      * One drive step. Field-centric: stick up drives away from your own alliance wall.
      * gamepad1 BACK re-applies the configured start pose (park the robot there first).
+     * gamepad1 both stick buttons: the robot is facing straight away from your alliance wall now;
+     * resets only the heading, keeping x and y.
      */
     public void drive(Gamepad driver) {
         if (follower == null) return;
@@ -111,6 +113,9 @@ public final class DriveAim {
             poseSource = "Reset by driver";
         }
         lastReset = reset;
+        boolean headingReset = driver.left_stick_button && driver.right_stick_button;
+        if (headingReset && !lastHeadingReset) resetHeading();
+        lastHeadingReset = headingReset;
 
         // Pedro: +strafe is left and +turn is counterclockwise; gamepad X axes are + to the right.
         double forward = -driver.left_stick_y * DriveConfig.DRIVE_SPEED;
@@ -123,14 +128,26 @@ public final class DriveAim {
         strafe = lastStrafe = slew(lastStrafe, strafe, maxStep);
         turn = lastTurn = slew(lastTurn, turn, maxStep);
         lastDriveTime = now;
-        // Direction "away from my wall" in the Pedro frame: +Y in FTC for red, -Y for blue.
-        double away = FieldFrame.pedroHeading(AimConfig.BLUE_ALLIANCE ? -Math.PI / 2 : Math.PI / 2);
         // Without a known start heading, field-centric would point "forward" anywhere: drive robot-centric.
-        double frameHeading = poseSeeded ? follower.pose().heading() - away : 0;
+        double frameHeading = poseSeeded || headingSet ? follower.pose().heading() - awayHeading() : 0;
         DrivePowers powers = ManualDrive.fieldCentric(forward, strafe, turn, frameHeading);
         follower.manual(powers);
         follower.update();
         draw();
+    }
+
+    /** Direction "away from my wall" in the Pedro frame: +Y in FTC for red, -Y for blue. */
+    private static double awayHeading() {
+        return FieldFrame.pedroHeading(AimConfig.BLUE_ALLIANCE ? -Math.PI / 2 : Math.PI / 2);
+    }
+
+    /** The robot faces straight away from its alliance wall: fix the heading, keep x and y. */
+    private void resetHeading() {
+        Pose pose = follower.pose();
+        follower.setPose(new Pose(pose.x(), pose.y(), awayHeading()));
+        headingSet = true;
+        poseResetPending = true; // Camera corrections were tied to the old heading.
+        poseSource = poseSeeded ? "Heading reset by driver" : "Heading reset by driver (no position: turret manual only)";
     }
 
     /** Move from {@code last} toward {@code target} by at most {@code maxStep}. */
