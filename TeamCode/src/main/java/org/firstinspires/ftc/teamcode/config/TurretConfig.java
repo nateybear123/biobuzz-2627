@@ -35,6 +35,14 @@ public final class TurretConfig {
     public static double KP = 0.8;
     /** Static friction feedforward, faded in over TOLERANCE_DEG so it cannot chatter. */
     public static double KS = 0.05;
+    /**
+     * Integral gain, power per radian-second of error. Builds power until the turret actually reaches
+     * its target; plain KP + KS can stop several degrees short against friction or cable pull.
+     * 0 = off (the behavior before 2026-12-20). The Turret Limits OpMode holds with 4.
+     */
+    public static double KI = 3.5;
+    /** Largest power the integral may add. */
+    public static double I_MAX = 0.3;
     /** Power per rad/s of target rate. About 1 / (turret free speed in rad/s). */
     public static double KV = 0.07;
     /** Power limit for closed-loop and manual control. */

@@ -53,6 +53,7 @@ public class Turret implements Mechanism {
         }
         mode = camera != null && VisionConfig.CAMERA_CALIBRATED ? Mode.ODOMETRY_AND_CAMERA : Mode.ODOMETRY;
         lastFrameStamp = Double.NaN;
+        tracker.setCameraSwitching(true); // Modular Auto may have turned it off in the last OpMode.
         resetTarget();
     }
 
@@ -335,6 +336,9 @@ public class Turret implements Mechanism {
         if (axis.hasAbsolute() && axis.homed()) return;
         if (!axis.hasHomeSwitch() || !axis.homed()) axis.confirmForwardZero();
     }
+
+    /** Explicit INIT-only correction when the operator has aligned the barrel with robot forward. */
+    public void setForwardInInit() { axis.confirmForwardZero(); }
 
     public void stopImmediately() { if (axis != null) axis.stop(); }
 

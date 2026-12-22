@@ -104,7 +104,7 @@ public class NoTurretTeleOp extends NextOpMode {
         if (driveError != null) Telemetry.log("Drive", driveError);
         Telemetry.log("Pollen blocker", blockerOpen || feed ? "OPEN" : "closed");
         Telemetry.log("Feeding", feed);
-        Telemetry.log("Flower pulley", robot.flowerIntakePulley.isDown() ? "DOWN" : "up");
+        Telemetry.log("Flower pulley", robot.flowerIntakePulley.status());
         Telemetry.log("Intake power", String.format("%.2f", robot.intake.getPower()));
         Telemetry.log("Intake speed setting", String.format("%.2f", robot.intake.getSpeed()));
     }

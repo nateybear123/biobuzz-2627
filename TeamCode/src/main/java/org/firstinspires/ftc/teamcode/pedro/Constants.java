@@ -12,14 +12,11 @@ import com.pedropathing.revhub.drivetrains.Mecanum;
 import com.pedropathing.revhub.drivetrains.MecanumConfig;
 import com.pedropathing.revhub.localizers.PinpointConfig;
 import com.pedropathing.revhub.localizers.PinpointLocalizer;
-import com.pedropathing.tuning.autotune.Procedure;
-import com.pedropathing.tuning.autotune.Tuner;
 import com.qualcomm.hardware.gobilda.GoBildaPinpointDriver;
 import com.qualcomm.robotcore.hardware.DcMotorSimple;
 import com.qualcomm.robotcore.hardware.HardwareMap;
 
 import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
-import org.firstinspires.ftc.teamcode.pedro.procedures.MecanumTuner;
 
 /**
  * Pedro Pathing 3 setup. Every value below is a PLACEHOLDER until you run the tuners
@@ -81,7 +78,8 @@ public class Constants {
     );
 
     public static Localizer localizer(HardwareMap hardwareMap) {
-        return new PinpointLocalizer(hardwareMap, localizerConfig);
+        // Guarded: a failed I2C read must not reach Pedro as a pose of (0, 0, 0).
+        return new GuardedLocalizer(new PinpointLocalizer(hardwareMap, localizerConfig));
     }
 
     public static Drivetrain drivetrain(HardwareMap hardwareMap) {

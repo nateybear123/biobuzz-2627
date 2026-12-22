@@ -6,14 +6,17 @@ import com.pedropathing.follower.Follower;
 import com.pedropathing.ivy.Command;
 import com.pedropathing.math.Pose;
 
+import org.firstinspires.ftc.teamcode.config.BallSensorConfig;
 import org.firstinspires.ftc.teamcode.config.ModularAutoConfig;
 import org.firstinspires.ftc.teamcode.config.TurretConfig;
 import org.firstinspires.ftc.teamcode.dashboard.PedroDrawing;
 import org.firstinspires.ftc.teamcode.dashboard.PoseHistory;
 import org.firstinspires.ftc.teamcode.dashboard.SlothboardTelemetry;
 import org.firstinspires.ftc.teamcode.pedro.Constants;
+import org.firstinspires.ftc.teamcode.pedro.GuardedLocalizer;
 import org.firstinspires.ftc.teamcode.pedro.PoseStorage;
 import org.firstinspires.ftc.teamcode.qualifiers.QualRobot;
+import org.firstinspires.ftc.teamcode.subsystems.BallIndicator;
 import org.firstinspires.ftc.teamcode.subsystems.Turret;
 import org.firstinspires.ftc.teamcode.qualifiers.autonomous.AutoLocations.Node;
 import org.firstinspires.ftc.teamcode.qualifiers.autonomous.AutoLocations.Pickup;
@@ -61,6 +64,12 @@ public class ModularAuto extends NextOpMode {
     private Alliance seededAlliance;
     private final List<String> startProblems = new ArrayList<>();
 
+    private BallIndicator balls;
+    /** INIT: times the Pinpoint stopped reporting START and START was written again; when it was last written. */
+    private int startReapplied;
+    /** GuardedLocalizer.rejectedReads() at PLAY, so the log and telemetry count this run only. */
+    private int badReadsAtStart;
+    private double startWrittenAt = Double.NEGATIVE_INFINITY;
     private static double now() { return System.nanoTime() / 1e9; }
 
     public ModularAuto(QualRobot robot) {
@@ -72,8 +81,10 @@ public class ModularAuto extends NextOpMode {
         selector = new AutoSelector(AutoPlan.current);
         AimConfig.BLUE_ALLIANCE = AutoPlan.current.alliance.blue(); // Before initialize: turret picks this alliance's CELL.
         robot.initialize(hardwareMap);
+        balls = new BallIndicator(hardwareMap);
         // Keep autonomous aiming on odometry until camera corrections are proven on the robot.
         robot.turret.setMode(Turret.Mode.ODOMETRY);
+        robot.turret.tracker().setCameraSwitching(false); // Never in INIT: the first volley uses the start CELL.
 
         Follower created = null;
         String problem = null;
@@ -98,6 +109,7 @@ public class ModularAuto extends NextOpMode {
         robot.turret.resetTarget();
         if (follower != null) {
             follower.setPose(Node.START.pose(alliance));
+            startWrittenAt = now();
             robot.turret.poseReset();
         }
     }
@@ -106,6 +118,7 @@ public class ModularAuto extends NextOpMode {
 
     @Override
     public void disabledPeriodic() {
+        robot.turret.tracker().setCameraSwitching(false);
         selector.handle(gamepad1);
         AutoPlan selected = selector.plan();
         if (selector.consumeChanged() && selected.alliance != seededAlliance) seedAlliance(selected.alliance);
@@ -124,13 +137,25 @@ public class ModularAuto extends NextOpMode {
             Telemetry.log("Put robot at START", String.format("(%.0f, %.0f) heading %.0f", start.x(), start.y(), Math.toDegrees(start.heading())));
             Telemetry.log("Odometry pose", String.format("(%.1f, %.1f) %.0f deg", pose.x(), pose.y(), Math.toDegrees(pose.heading())));
             double off = Math.hypot(pose.x() - start.x(), pose.y() - start.y());
-            if (off > AutoNavigator.START_TOL_IN)
-                Telemetry.log("WARNING", String.format("Odometry says the robot moved %.1f in since INIT: put it on START and re-INIT", off));
+            double turnOff = Math.abs(Math.toDegrees(Math.atan2(Math.sin(pose.heading() - start.heading()),
+                    Math.cos(pose.heading() - start.heading()))));
+            // The robot sits on START in INIT, so any other reading means the Pinpoint dropped or reset the pose.
+            if ((off > 1.0 || turnOff > 2.0) && now() - startWrittenAt > 0.3) {
+                follower.setPose(start);
+                startWrittenAt = now();
+                robot.turret.poseReset();
+                startReapplied++;
+            }
+            if (startReapplied > 0)
+                Telemetry.log("WARNING", String.format("Pinpoint lost the START pose, re-applied x%d (last read %.1f in / %.0f deg off): check its cable",
+                        startReapplied, off, turnOff));
         } else {
             robot.turret.initLoop(false);
         }
         GoalTracker tracker = robot.turret.tracker();
-        Telemetry.log("Start CELL", robot.turret.targetName());
+        Telemetry.log("Start CELL", robot.turret.targetName() + (ModularAutoConfig.CAMERA_SWITCHES_CELL
+                ? " (locked for the first volley; after it the camera may switch)"
+                : " (camera never switches it; a tip is assumed after each volley)"));
         Telemetry.log("Camera", !robot.turret.cameraAvailable() ? "NO LIMELIGHT: tips cannot be seen, consider PLANNED mode"
                 : "selected CELL reads " + tracker.selectedSeen() + ", other " + tracker.otherSeen() + " | " + tracker.lastFrameNote());
         Telemetry.log("Turret", robot.turret.status());
@@ -139,10 +164,20 @@ public class ModularAuto extends NextOpMode {
                 ? String.format("%.1f deg (barrel straight forward should read 0 +/- 3)", turretDeg) : "not zeroed");
         if (Double.isFinite(turretDeg) && Math.abs(turretDeg) > 10)
             Telemetry.log("WARNING", "Turret angle is not ~0: point the barrel straight forward and re-INIT");
-        if (!selected.driveOnly && (!robot.turret.homed() || !TurretConfig.calibrated()))
+        boolean turretNotReady = !selected.driveOnly && (!robot.turret.homed() || !TurretConfig.calibrated());
+        if (turretNotReady)
             Telemetry.log("WARNING", "Turret not homed/calibrated: it can never report aligned, so NO volley will fire");
+        if (GuardedLocalizer.rejectedReads() > 0)
+            Telemetry.log("WARNING", "Pinpoint failed " + GuardedLocalizer.rejectedReads() + " reads since the app started: check its cable");
         if (error != null) Telemetry.log("DRIVE ERROR", error);
-        Telemetry.log("Status", selected.errors().isEmpty() ? "Ready - press PLAY" : "FIX ERRORS (will run preloads + park)");
+        boolean planOk = selected.errors().isEmpty();
+        Telemetry.log("Status", planOk ? "Ready - press PLAY" : "FIX ERRORS (will run preloads + park)");
+        // Lights: red = initialization failed, yellow = turret not calibrated, blue fade (as in TeleOp INIT) = ready for PLAY.
+        boolean failed = error != null || !planOk;
+        if (failed) balls.init(now(), BallSensorConfig.INIT_FAILED_POSITION);
+        else if (turretNotReady) balls.init(now(), BallSensorConfig.INIT_TURRET_POSITION);
+        else balls.init(now());
+        Telemetry.log("Lights", failed ? "RED: initialization failed" : turretNotReady ? "YELLOW: turret not calibrated" : "BLUE: ready");
     }
 
     // ---------------------------------------------------------------- PLAY
@@ -150,6 +185,7 @@ public class ModularAuto extends NextOpMode {
     @Override
     public void start() {
         startTime = now();
+        badReadsAtStart = GuardedLocalizer.rejectedReads();
         plan = selector.plan().copy(); // Frozen: INIT changes no longer apply.
         log = new AutoLog(() -> now() - startTime, 8);
         if (plan.alliance != seededAlliance) seedAlliance(plan.alliance);
@@ -166,7 +202,8 @@ public class ModularAuto extends NextOpMode {
         }
         RoutePlanner planner = new RoutePlanner(plan.alliance);
         final AutoActions[] holder = new AutoActions[1];
-        nav = new AutoNavigator(follower, planner, () -> holder[0].rampDown(), () -> holder[0].rampUp(), log);
+        nav = new AutoNavigator(follower, planner, () -> holder[0].rampDown(),
+                intake -> holder[0].raiseRampWhenClear(intake), () -> holder[0].lowerRampWhileDriving(), log);
         actions = new AutoActions(robot, nav, plan, () -> now() - startTime, log);
         holder[0] = actions;
         actions.startMatch();
@@ -182,10 +219,11 @@ public class ModularAuto extends NextOpMode {
         }
         steps.add(actions.setModule("Drive to SOUTH"));
         steps.add(nav.goTo(Node.SOUTH));
-        if (plan.shootPreloads) steps.add(actions.shootAtActiveCell("preloads"));
-        for (Pickup p : plan.pickups) {
+        if (plan.shootPreloads) steps.add(actions.shoot("preloads", plan.preloadShootAt.node));
+        for (int i = 0; i < plan.pickups.size(); i++) {
+            Pickup p = plan.pickups.get(i);
             steps.add(actions.collect(p));
-            steps.add(actions.shootAtActiveCell(p.label));
+            steps.add(actions.shoot(p.label, plan.shootAt[i].node));
         }
         steps.add(plan.park ? actions.park("routine finished") : actions.finishWithoutPark());
         return sequential(steps.toArray(new Command[0]));
@@ -196,6 +234,9 @@ public class ModularAuto extends NextOpMode {
     @Override
     public void periodic() {
         double elapsed = now() - startTime;
+        robot.turret.tracker().setCameraSwitching(actions != null && actions.cameraMaySwitchCell());
+        balls.update(now(), follower == null ? Double.NaN : Math.hypot(follower.velocity().vx, follower.velocity().vy));
+        Telemetry.log("Ball sensor", balls.status());
         if (follower == null) {
             robot.turret.update(Double.NaN, Double.NaN, Double.NaN, 0, 0, false);
             Telemetry.log("DRIVE ERROR", error);
@@ -235,6 +276,8 @@ public class ModularAuto extends NextOpMode {
     private void telemetry(double elapsed, Pose pose, double parkDeadline) {
         if (!actions.live()) Telemetry.log("!!! DRIVE-ONLY TEST !!!", "shooter, intake, ramp OFF; volleys/pickups simulated");
         Telemetry.log("Time", String.format("%.1fs elapsed, %.1fs left", elapsed, actions.remaining()));
+        int badReads = GuardedLocalizer.rejectedReads() - badReadsAtStart;
+        if (badReads > 0) Telemetry.log("WARNING", "Pinpoint failed " + badReads + " reads this run (kept the last pose): check its cable");
         Telemetry.log("Module", actions.module() + "  |  " + actions.detail());
         for (String p : startProblems) Telemetry.log("PLAN ERROR (ran preloads + park)", p);
 
@@ -262,7 +305,7 @@ public class ModularAuto extends NextOpMode {
                 robot.turret.motorPower(), robot.turret.status()));
         Telemetry.log("Flywheel", String.format("at speed %s, %.0f / %.0f", robot.flywheel.isAtSpeed(),
                 robot.flywheel.getCurrentVelocity(), robot.flywheel.getGoalVelocity()));
-        Telemetry.log("Ramp", robot.flowerIntakePulley.isDown() ? "DOWN" : "up");
+        Telemetry.log("Ramp", robot.flowerIntakePulley.status());
         Telemetry.log("Last skip/abort", log.lastSkip());
         for (String line : log.recent()) Telemetry.log("log", line);
     }
@@ -273,6 +316,7 @@ public class ModularAuto extends NextOpMode {
      */
     @Override
     public void end() {
+        balls.off();
         try {
             if (routine != null) routine.cancel();
         } catch (RuntimeException ignored) { }
@@ -288,6 +332,7 @@ public class ModularAuto extends NextOpMode {
         try {
             robot.stopAll();
         } catch (RuntimeException ignored) { }
-        if (log != null) log.event("PLAN", String.format("OpMode ended at %.1fs", now() - startTime));
+        if (log != null) log.event("PLAN", String.format("OpMode ended at %.1fs, %d failed Pinpoint reads hidden", now() - startTime,
+                GuardedLocalizer.rejectedReads() - badReadsAtStart));
     }
 }

@@ -17,9 +17,9 @@ public final class AutoConfig {
     /** Extra wait after READY_TIMEOUT_S for the flywheel; then the blocker opens no matter what. Seconds. */
     public static double FLYWHEEL_TIMEOUT_S = 1.5;
     /** Give up on a path after this long and move on (robot blocked), seconds. */
-    public static double PATH_TIMEOUT_S = 6.0;
+    public static double PATH_TIMEOUT_S = 4.0;
     /** Wait at the end of each intake path so the last balls get pulled in, seconds. */
-    public static double INTAKE_DWELL_S = 0.3;
+    public static double INTAKE_DWELL_S = 0.5;
     /** At this match time the routine stops whatever it is doing and drives to park, seconds. 0 = off. */
     public static double PARK_BY_S = 26.0;
 }

@@ -63,6 +63,18 @@ public class GeometryTest {
         assertTrue(!TurretConfig.calibrated());
     }
 
+    @Test public void absoluteZeroRejectsImpossibleRepeatAndPreservesAutoHandoff() {
+        TurretConfig.MIN_ANGLE_DEG = -115;
+        TurretConfig.MAX_ANGLE_DEG = 391;
+        double period = Math.toRadians(360 / 2.373);
+        double raw = Math.toRadians(-156) + period;
+        assertTrue(Double.isNaN(TurretAxis.resolveAbsolute(raw, Math.toRadians(-156), period)));
+        assertEquals(raw, TurretAxis.resolveAbsolute(raw, Double.NaN, period), EPS);
+        double rear = Math.toRadians(176);
+        assertEquals(rear, TurretAxis.resolveAbsolute(rear - period, rear, period), EPS);
+        assertTrue(Double.isNaN(TurretAxis.resolveAbsolute(0, 3 * period, period)));
+    }
+
     @Test public void absoluteEncoderAngle() {
         // 1:1 on the turret: the reading is the angle, across the 0/360 wrap.
         assertEquals(Math.toRadians(30), TurretAxis.angleFromAbsolute(40, 10, 1), EPS);

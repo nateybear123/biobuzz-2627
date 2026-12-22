@@ -18,14 +18,14 @@ public final class Flower2Paths {
         return PathKit.linear(PathKit.curve(a, 56, 24, 10, 24, 10, 120, 48, 120), a, 270, 90);
     }
 
-    /** "Flower 2 Intake": (48, 120) -> (48, 132), control points none, heading constant 90. */
+    /** "Flower 2 Intake": (48, 120) -> (48, 134), control points none, heading constant 90. */
     public static Path flower2Intake(Alliance a) {
-        return PathKit.constant(PathKit.line(a, 48, 120, 48, 132), a, 90);
+        return PathKit.constant(PathKit.line(a, 48, 120, 48, 134), a, 90);
     }
 
-    /** "Flower 2 Retreat": (48, 132) -> (48, 120), control points none, heading constant 90. */
+    /** "Flower 2 Retreat": (48, 134) -> (48, 120), control points none, heading constant 90. */
     public static Path flower2Retreat(Alliance a) {
-        return PathKit.constant(PathKit.line(a, 48, 132, 48, 120), a, 90);
+        return PathKit.constant(PathKit.line(a, 48, 134, 48, 120), a, 90);
     }
 
     /** "Flower 2 To North": (48, 120) -> (56, 120), control points none, heading constant 90. */

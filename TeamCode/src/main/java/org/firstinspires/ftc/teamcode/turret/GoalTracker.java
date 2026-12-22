@@ -48,7 +48,8 @@ public final class GoalTracker {
     private double candidateSince = Double.NaN, lastEvidence = Double.NaN;
     private double manualHoldUntil = Double.NEGATIVE_INFINITY, autoHoldUntil = Double.NEGATIVE_INFINITY;
     private int autoSwitches;
-    private double selectedRaisedAt = Double.NaN;
+    private boolean cameraSwitching = true;
+    private double selectedRaisedAt = Double.NaN, selectedLoweredAt = Double.NaN;
 
     // Diagnostics for telemetry and calibration.
     private double observedX = Double.NaN, observedY = Double.NaN;
@@ -83,6 +84,7 @@ public final class GoalTracker {
         candidateSince = Double.NaN;
         lastEvidence = Double.NaN;
         selectedRaisedAt = Double.NaN;
+        selectedLoweredAt = Double.NaN;
         observedX = Double.NaN;
         observedY = Double.NaN;
     }
@@ -132,6 +134,7 @@ public final class GoalTracker {
     private void process(Frame frame, double now, boolean fuse) {
         CellObservation.Result selected = CellObservation.observe(frame.tags, AimConfig.firstTag(audience));
         CellObservation.Result other = CellObservation.observe(frame.tags, AimConfig.firstTag(!audience));
+        if (selected != null && selected.lowered()) selectedLoweredAt = now;
         selectedSeen = selected == null ? null : selected.orientation;
         otherSeen = other == null ? null : other.orientation;
         selectedTags = selected == null ? 0 : selected.tagCount;
@@ -193,8 +196,20 @@ public final class GoalTracker {
         lastFrameNote = "Accepted (" + selected.tagCount + " tags)";
     }
 
+    /**
+     * false: the camera never switches the CELL and never reports a suspected tip (it can still
+     * correct the aim). Modular Auto turns it off; Turret.initialize turns it back on for the next OpMode.
+     */
+    public void setCameraSwitching(boolean enabled) {
+        cameraSwitching = enabled;
+        if (!enabled) candidateSince = Double.NaN;
+    }
+
+    public boolean cameraSwitching() { return cameraSwitching; }
+
     /** Returns true if this frame completed a switch to the other CELL. */
     private boolean checkTip(CellObservation.Result selected, CellObservation.Result other, double now) {
+        if (!cameraSwitching) return false;
         boolean selectedRaised = selected != null && selected.raised();
         boolean evidence = (selected != null && selected.lowered()) || (other != null && other.raised() && !selectedRaised);
         if (selectedRaised) candidateSince = Double.NaN;
@@ -268,6 +283,21 @@ public final class GoalTracker {
      * The camera currently sees evidence of a HIVE tip that has not yet been confirmed (the
      * selected CELL reads lowered, or the other one reads raised). Used by AUTO to pause feeding.
      */
+    /** Last time the selected CELL was seen RAISED (NaN = not since it was selected). */
+    public double selectedRaisedAt() { return selectedRaisedAt; }
+    /** Last time the selected CELL was seen LOWERED (NaN = not since it was selected). */
+    public double selectedLoweredAt() { return selectedLoweredAt; }
+
+    /**
+     * AUTO: assume the HIVE tipped without having seen it (scoring into the raised CELL tips it).
+     * Camera evidence overrides it from holdUntil on (before that the HIVE may still be tipping, so
+     * what the camera sees is stale). Not counted in {@link #autoSwitches} (those are camera-seen tips).
+     */
+    public void assumeTip(double now, double holdUntil) {
+        setTarget(!audience);
+        autoHoldUntil = holdUntil;
+    }
+
     public boolean tipSuspected(double now) {
         return Double.isFinite(candidateSince) && now - lastEvidence <= VisionConfig.SWITCH_CONFIRM_S;
     }

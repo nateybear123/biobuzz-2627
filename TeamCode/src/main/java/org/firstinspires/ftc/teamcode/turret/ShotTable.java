@@ -8,13 +8,19 @@ import java.util.Arrays;
  * Flywheel velocity (encoder ticks per second) for a horizontal distance from the turret pivot to
  * the CELL opening (inches). Linear interpolation between points, clamped at both ends.
  * The points are ShooterConfig.SHOT_TABLE, read on every call. When USE_LINEAR_REGRESSION is
- * enabled, uses the calibrated line instead, clamped to its measured distance range.
+ * enabled, uses the calibrated line of the targeted CELL instead (audience and far each have one),
+ * clamped to its distance range.
  */
 public final class ShotTable {
     private ShotTable() { }
 
-    public static double velocityFor(double distance) {
+    public static double velocityFor(double distance, boolean audienceCell) {
         if (ShooterConfig.USE_LINEAR_REGRESSION) {
+            if (audienceCell) {
+                return ShotRegression.predict(ShooterConfig.AUDIENCE_REGRESSION_SLOPE,
+                        ShooterConfig.AUDIENCE_REGRESSION_INTERCEPT, ShooterConfig.AUDIENCE_REGRESSION_MIN_DISTANCE,
+                        ShooterConfig.AUDIENCE_REGRESSION_MAX_DISTANCE, distance);
+            }
             return ShotRegression.predict(ShooterConfig.REGRESSION_SLOPE, ShooterConfig.REGRESSION_INTERCEPT,
                     ShooterConfig.REGRESSION_MIN_DISTANCE, ShooterConfig.REGRESSION_MAX_DISTANCE, distance);
         }

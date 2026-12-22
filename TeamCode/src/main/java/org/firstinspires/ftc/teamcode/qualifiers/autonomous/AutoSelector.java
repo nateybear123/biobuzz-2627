@@ -5,6 +5,7 @@ import com.qualcomm.robotcore.hardware.Gamepad;
 import org.firstinspires.ftc.teamcode.qualifiers.autonomous.AutoLocations.Pickup;
 import org.firstinspires.ftc.teamcode.qualifiers.autonomous.AutoPlan.CellMode;
 import org.firstinspires.ftc.teamcode.qualifiers.autonomous.AutoPlan.Preset;
+import org.firstinspires.ftc.teamcode.qualifiers.autonomous.AutoPlan.ShootAt;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -15,13 +16,16 @@ import dev.nextftc.robot.Telemetry;
  * INIT menu on gamepad 1 (edge-triggered: holding a button changes a value once).
  *   D-pad up/down     choose a row
  *   D-pad left/right  change the row's value
- *   Y                 reset to the default (Full 16, keeps alliance, drive-only OFF)
+ *   Y                 reset to the default (Flower 1, Flower 2, Garden; keeps alliance, drive-only OFF)
  * The plan is read once at PLAY and cannot change during AUTO.
  *
  * Pickup slots can never hold the same pickup twice, and an empty slot ends the list.
  */
 public final class AutoSelector {
-    private enum Row { ALLIANCE, PRESET, PICKUP1, PICKUP2, PICKUP3, PRELOADS, PARK, CELL_MODE, DELAY, DRIVE_ONLY }
+    private enum Row {
+        ALLIANCE, PRESET, PRELOADS, PRELOAD_SHOOT, PICKUP1, SHOOT1, PICKUP2, SHOOT2, PICKUP3, SHOOT3,
+        PARK, CELL_MODE, DELAY, DRIVE_ONLY
+    }
 
     private final AutoPlan plan;
     private int row;
@@ -49,12 +53,14 @@ public final class AutoSelector {
         if (y && !lastY) {
             Alliance keep = plan.alliance;
             AutoPlan fresh = new AutoPlan();
-            plan.apply(Preset.FULL);
+            plan.apply(Preset.DEFAULT);
             plan.park = fresh.park;
             plan.cellMode = fresh.cellMode;
             plan.startDelayS = fresh.startDelayS;
             plan.alliance = keep; // Y never flips the alliance by surprise.
             plan.driveOnly = false;
+            plan.preloadShootAt = ShootAt.AUTO;
+            java.util.Arrays.fill(plan.shootAt, ShootAt.AUTO);
             changed = true;
         }
         lastUp = up; lastDown = down; lastLeft = left; lastRight = right; lastY = y;
@@ -74,7 +80,11 @@ public final class AutoSelector {
             case PICKUP1: cycleSlot(0, dir); break;
             case PICKUP2: cycleSlot(1, dir); break;
             case PICKUP3: cycleSlot(2, dir); break;
+            case SHOOT1: plan.shootAt[0] = plan.shootAt[0].next(dir); break;
+            case SHOOT2: plan.shootAt[1] = plan.shootAt[1].next(dir); break;
+            case SHOOT3: plan.shootAt[2] = plan.shootAt[2].next(dir); break;
             case PRELOADS: plan.shootPreloads = !plan.shootPreloads; break;
+            case PRELOAD_SHOOT: plan.preloadShootAt = plan.preloadShootAt.next(dir); break;
             case PARK: plan.park = !plan.park; break;
             case CELL_MODE: plan.cellMode = plan.cellMode == CellMode.VISION ? CellMode.PLANNED : CellMode.VISION; break;
             case DELAY:
@@ -113,11 +123,16 @@ public final class AutoSelector {
         line(Row.ALLIANCE, "Alliance", plan.alliance.toString());
         Preset preset = plan.preset();
         line(Row.PRESET, "Preset", preset == null ? "Custom" : preset.label);
-        for (int i = 0; i < AutoPlan.MAX_PICKUPS; i++) {
-            String value = i < plan.pickups.size() ? plan.pickups.get(i).label : (i == plan.pickups.size() ? "none" : "-");
-            line(Row.values()[Row.PICKUP1.ordinal() + i], "Pickup " + (i + 1), value);
-        }
         line(Row.PRELOADS, "Shoot preloads", plan.shootPreloads ? "YES" : "no");
+        line(Row.PRELOAD_SHOOT, "  preloads shoot at", plan.shootPreloads ? plan.preloadShootAt.label : "-");
+        Row[] pickupRows = {Row.PICKUP1, Row.PICKUP2, Row.PICKUP3};
+        Row[] shootRows = {Row.SHOOT1, Row.SHOOT2, Row.SHOOT3};
+        for (int i = 0; i < AutoPlan.MAX_PICKUPS; i++) {
+            boolean used = i < plan.pickups.size();
+            String value = used ? plan.pickups.get(i).label : (i == plan.pickups.size() ? "none" : "-");
+            line(pickupRows[i], "Pickup " + (i + 1), value);
+            line(shootRows[i], "  then shoot at", used ? plan.shootAt[i].label : "-");
+        }
         line(Row.PARK, "Park", plan.park ? "YES" : "no");
         line(Row.CELL_MODE, "CELL mode", plan.cellMode == CellMode.VISION ? "VISION (Limelight tips)" : "PLANNED (assumed tips)");
         line(Row.DELAY, "Start delay", String.format("%.1f s", plan.startDelayS));

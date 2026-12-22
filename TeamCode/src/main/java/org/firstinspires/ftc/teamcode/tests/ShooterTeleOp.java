@@ -138,7 +138,7 @@ public class ShooterTeleOp extends NextOpMode {
         Telemetry.log("Pollen blocker", blockerOpen || feed ? "OPEN" : "closed");
         Telemetry.log("Feeding", feed);
         PidTelemetry.flywheel(robot.flywheel);
-        Telemetry.log("Flower pulley", robot.flowerIntakePulley.isDown() ? "DOWN" : "up");
+        Telemetry.log("Flower pulley", robot.flowerIntakePulley.status());
         Telemetry.log("Intake power", String.format("%.2f", robot.intake.getPower()));
         Telemetry.log("Intake speed setting", String.format("%.2f", robot.intake.getSpeed()));
     }

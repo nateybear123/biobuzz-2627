@@ -70,11 +70,17 @@ public class ShotRegressionTest {
             ShooterConfig.REGRESSION_MIN_DISTANCE = 20;
             ShooterConfig.REGRESSION_MAX_DISTANCE = 100;
             ShooterConfig.USE_LINEAR_REGRESSION = true;
-            assertEquals(1400, ShotTable.velocityFor(40), EPS);
+            assertEquals(1400, ShotTable.velocityFor(40, false), EPS);
+            double aSlope = ShooterConfig.AUDIENCE_REGRESSION_SLOPE, aIntercept = ShooterConfig.AUDIENCE_REGRESSION_INTERCEPT;
+            ShooterConfig.AUDIENCE_REGRESSION_SLOPE = 5;
+            ShooterConfig.AUDIENCE_REGRESSION_INTERCEPT = 1300;
+            assertEquals(1500, ShotTable.velocityFor(40, true), EPS); // audience CELL uses its own line
+            ShooterConfig.AUDIENCE_REGRESSION_SLOPE = aSlope;
+            ShooterConfig.AUDIENCE_REGRESSION_INTERCEPT = aIntercept;
             ShooterConfig.REGRESSION_SLOPE = Double.NaN;
-            assertTrue(Double.isNaN(ShotTable.velocityFor(40)));
+            assertTrue(Double.isNaN(ShotTable.velocityFor(40, false)));
             ShooterConfig.USE_LINEAR_REGRESSION = false;
-            assertEquals(ShotTable.interpolate(ShooterConfig.SHOT_TABLE, 40), ShotTable.velocityFor(40), EPS);
+            assertEquals(ShotTable.interpolate(ShooterConfig.SHOT_TABLE, 40), ShotTable.velocityFor(40, false), EPS);
         } finally {
             ShooterConfig.USE_LINEAR_REGRESSION = enabled;
             ShooterConfig.REGRESSION_SLOPE = slope;

@@ -8,6 +8,7 @@ import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.DcMotorSimple;
 import com.qualcomm.robotcore.hardware.HardwareMap;
 import com.qualcomm.robotcore.hardware.PIDFCoefficients;
+import com.qualcomm.robotcore.hardware.VoltageSensor;
 
 import org.firstinspires.ftc.teamcode.config.ShooterConfig;
 
@@ -20,9 +21,13 @@ public class Flywheel implements Mechanism {
     private DcMotorEx motor;
     private double currentGoalVelocity;
     private double appliedP, appliedI, appliedD, appliedF;
+    private VoltageSensor battery;
+    private double batteryVolts = Double.NaN;
+    private long lastVoltageRead;
 
     public void initialize(HardwareMap hardwareMap) {
         motor = hardwareMap.get(DcMotorEx.class, "flywheel");
+        battery = hardwareMap.voltageSensor.iterator().hasNext() ? hardwareMap.voltageSensor.iterator().next() : null;
         // Verified on the new robot with the Shooter TeleOp (REVERSE spun backwards).
         motor.setDirection(DcMotorSimple.Direction.FORWARD);
         motor.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.FLOAT);
@@ -41,18 +46,49 @@ public class Flywheel implements Mechanism {
         stopImmediately();
     }
 
-    /** Sends ShooterConfig's velocity PIDF to the hub when it changed; ignores invalid entries. */
+    /**
+     * Sends ShooterConfig's velocity PIDF to the hub when it changed; ignores invalid entries.
+     * With VOLTAGE_COMPENSATION the gains are scaled by NOMINAL_VOLTAGE / battery voltage: the hub's
+     * output is a fraction of battery voltage, so this keeps spin-up and recovery the same as the
+     * battery drains. The config values are therefore "gains at NOMINAL_VOLTAGE".
+     */
     private void applyPidf() {
-        double p = ShooterConfig.VELOCITY_P, i = ShooterConfig.VELOCITY_I;
-        double d = ShooterConfig.VELOCITY_D, f = ShooterConfig.VELOCITY_F;
-        if (p == appliedP && i == appliedI && d == appliedD && f == appliedF) return;
+        double scale = voltageScale();
+        double p = ShooterConfig.VELOCITY_P * scale, i = ShooterConfig.VELOCITY_I * scale;
+        double d = ShooterConfig.VELOCITY_D * scale, f = ShooterConfig.VELOCITY_F * scale;
         if (!(p >= 0 && i >= 0 && d >= 0 && f >= 0) || !Double.isFinite(p + i + d + f)) return;
+        // Resending costs a hub command, so skip changes under 0.5% (about 0.06 V).
+        if (close(p, appliedP) && close(i, appliedI) && close(d, appliedD) && close(f, appliedF)) return;
         motor.setVelocityPIDFCoefficients(p, i, d, f);
         appliedP = p;
         appliedI = i;
         appliedD = d;
         appliedF = f;
     }
+
+    private static boolean close(double a, double b) {
+        return Math.abs(a - b) <= 0.005 * Math.max(Math.abs(a), Math.abs(b)) || a == b;
+    }
+
+    /** NOMINAL_VOLTAGE / smoothed battery voltage, or 1 when compensation is off or the reading is bad. */
+    private double voltageScale() {
+        if (!ShooterConfig.VOLTAGE_COMPENSATION || battery == null) return 1.0;
+        long now = System.nanoTime();
+        // A voltage read is its own hub transaction (not in the bulk read): sample about 5 times a second.
+        if (Double.isNaN(batteryVolts) || now - lastVoltageRead > 200_000_000L) {
+            lastVoltageRead = now;
+            double volts = battery.getVoltage();
+            if (volts > 6 && volts < 16) {
+                // Smooth out the dip while the flywheel/drive pull current.
+                batteryVolts = Double.isNaN(batteryVolts) ? volts : batteryVolts + 0.3 * (volts - batteryVolts);
+            }
+        }
+        if (!(batteryVolts > 6)) return 1.0;
+        return Math.max(0.8, Math.min(1.5, ShooterConfig.NOMINAL_VOLTAGE / batteryVolts));
+    }
+
+    /** Smoothed battery voltage used for compensation, NaN before the first reading. */
+    public double getBatteryVoltage() { return batteryVolts; }
 
     public void setTargetVelocity(double velocity) {
         requireFinite(velocity, "Flywheel velocity");
@@ -62,7 +98,21 @@ public class Flywheel implements Mechanism {
     public double getGoalVelocity() { return currentGoalVelocity; }
     public double getCurrentVelocity() { return motor.getVelocity(); }
 
-    public boolean isAtSpeed() { return isAtSpeed(currentGoalVelocity); }
+    /** When the speed last entered the at-speed window for the current goal; NaN = outside it. */
+    private double inWindowSince = Double.NaN;
+
+    /**
+     * At the goal speed AND has stayed within SPEED_TOLERANCE for AT_SPEED_SETTLE_S. The settle
+     * time stops a READY while the speed is still overshooting during spin-up (first ball too fast).
+     */
+    public boolean isAtSpeed() {
+        if (currentGoalVelocity <= 0 || !isAtSpeed(currentGoalVelocity)) return false;
+        return Double.isFinite(inWindowSince) && now() - inWindowSince >= ShooterConfig.AT_SPEED_SETTLE_S;
+    }
+
+    private static double now() { return System.nanoTime() / 1e9; }
+
+    /** Instantaneous: within SPEED_TOLERANCE of {@code targetVelocity} right now (no settle time). */
 
     public boolean isAtSpeed(double targetVelocity) {
         return Math.abs(getCurrentVelocity() - targetVelocity) <= ShooterConfig.SPEED_TOLERANCE;
@@ -121,6 +171,9 @@ public class Flywheel implements Mechanism {
         if (motor == null) return; // Not configured (e.g. the no-turret test TeleOp).
         applyPidf();
         motor.setVelocity(currentGoalVelocity);
+        boolean inWindow = currentGoalVelocity > 0 && isAtSpeed(currentGoalVelocity);
+        if (!inWindow) inWindowSince = Double.NaN;
+        else if (Double.isNaN(inWindowSince)) inWindowSince = now();
     }
 
     public void stopImmediately() {

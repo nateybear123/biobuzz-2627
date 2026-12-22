@@ -23,8 +23,25 @@ public final class AutoPlan {
         PLANNED
     }
 
+    /** Where a volley is shot from. AUTO = in front of the raised CELL (the original behavior). */
+    public enum ShootAt {
+        AUTO("AUTO (raised CELL)", null), SOUTH("SOUTH", Node.SOUTH), NORTH("NORTH", Node.NORTH);
+
+        public final String label;
+        /** The fixed node, or null for AUTO. */
+        public final Node node;
+
+        ShootAt(String label, Node node) { this.label = label; this.node = node; }
+
+        public ShootAt next(int dir) {
+            ShootAt[] all = values();
+            return all[(ordinal() + dir + all.length) % all.length];
+        }
+    }
+
     public enum Preset {
-        FULL("Full 16 (preferred): Garden, Flower 2, Flower 1", Pickup.GARDEN, Pickup.FLOWER2, Pickup.FLOWER1),
+        FLOWERS_FIRST("Full 16 (default): Flower 1, Flower 2, Garden", Pickup.FLOWER1, Pickup.FLOWER2, Pickup.GARDEN),
+        FULL("Full 16: Garden, Flower 2, Flower 1", Pickup.GARDEN, Pickup.FLOWER2, Pickup.FLOWER1),
         FULL_ORIGINAL("Full 16 alt: Garden, Flower 1, Flower 2", Pickup.GARDEN, Pickup.FLOWER1, Pickup.FLOWER2),
         PARTNER_GARDEN("12, partner takes Garden: Flower 2, Flower 1", Pickup.FLOWER2, Pickup.FLOWER1),
         PARTNER_FLOWER2("12, partner takes Flower 2: Garden, Flower 1", Pickup.GARDEN, Pickup.FLOWER1),
@@ -34,6 +51,9 @@ public final class AutoPlan {
 
         public final String label;
         public final List<Pickup> pickups;
+
+        /** What a fresh plan and the INIT menu's Y reset use. */
+        public static final Preset DEFAULT = FLOWERS_FIRST;
 
         Preset(String label, Pickup... pickups) {
             this.label = label;
@@ -51,7 +71,10 @@ public final class AutoPlan {
 
     public Alliance alliance = Alliance.RED;
     public boolean shootPreloads = true;
-    public final List<Pickup> pickups = new ArrayList<>(Preset.FULL.pickups);
+    public final List<Pickup> pickups = new ArrayList<>(Preset.DEFAULT.pickups);
+    /** Where to shoot the preloads, and the volley after each pickup slot (same index as pickups). */
+    public ShootAt preloadShootAt = ShootAt.AUTO;
+    public final ShootAt[] shootAt = {ShootAt.AUTO, ShootAt.AUTO, ShootAt.AUTO};
     public boolean park = true;
     public CellMode cellMode = CellMode.VISION;
     public double startDelayS = 0;
@@ -64,6 +87,8 @@ public final class AutoPlan {
         p.shootPreloads = shootPreloads;
         p.pickups.clear();
         p.pickups.addAll(pickups);
+        p.preloadShootAt = preloadShootAt;
+        System.arraycopy(shootAt, 0, p.shootAt, 0, shootAt.length);
         p.park = park;
         p.cellMode = cellMode;
         p.startDelayS = startDelayS;
@@ -117,7 +142,7 @@ public final class AutoPlan {
     /**
      * Rough duration (s) with PROVISIONAL constants: every volley is assumed to need the farther
      * shooting node, so it is pessimistic about tips. Replace constants with measured ones.
-     * Note the preferred FULL order (Garden, Flower 2, Flower 1) is fastest when the HIVE tips as
+     * Note the FULL order (Garden, Flower 2, Flower 1) is fastest when the HIVE tips as
      * expected (preloads SOUTH, then NORTH for Garden + Flower 2, then SOUTH for Flower 1); the
      * shooting node is still chosen at runtime from the detected CELL.
      */
@@ -125,16 +150,29 @@ public final class AutoPlan {
         double t = startDelayS;
         Node at = Node.START;
         if (shootPreloads || !pickups.isEmpty()) {
-            t += planner.routeSeconds(at, Node.SOUTH) + (shootPreloads ? ModularAutoConfig.VOLLEY_ESTIMATE_S : 0);
+            t += planner.routeSeconds(at, Node.SOUTH);
             at = Node.SOUTH;
+            if (shootPreloads && preloadShootAt.node != null) {
+                t += planner.routeSeconds(at, preloadShootAt.node);
+                at = preloadShootAt.node;
+            }
+            if (shootPreloads) t += ModularAutoConfig.VOLLEY_ESTIMATE_S;
         }
-        for (Pickup p : pickups) {
+        for (int i = 0; i < pickups.size(); i++) {
+            Pickup p = pickups.get(i);
             if (p == null) continue;
             t += planner.routeSeconds(at, p.intake) + AutoConfig.INTAKE_DWELL_S; // Ramp time is in routeSeconds.
+            Node fixed = shootAt[i].node;
             double toSouth = planner.routeSeconds(p.intake, Node.SOUTH);
             double toNorth = planner.routeSeconds(p.intake, Node.NORTH);
-            at = toSouth >= toNorth ? Node.SOUTH : Node.NORTH;
-            t += Math.max(toSouth, toNorth) + ModularAutoConfig.VOLLEY_ESTIMATE_S;
+            if (fixed != null) {
+                at = fixed;
+                t += planner.routeSeconds(p.intake, fixed);
+            } else {
+                at = toSouth >= toNorth ? Node.SOUTH : Node.NORTH;
+                t += Math.max(toSouth, toNorth);
+            }
+            t += ModularAutoConfig.VOLLEY_ESTIMATE_S;
         }
         if (park) t += planner.parkSeconds(at);
         return t;
@@ -142,9 +180,14 @@ public final class AutoPlan {
 
     public String sequenceText() {
         StringBuilder sb = new StringBuilder(driveOnly ? "[DRIVE-ONLY] " : "");
-        sb.append(shootPreloads ? "Shoot" : "Start");
-        for (Pickup p : pickups) sb.append(" > ").append(p == null ? "?" : p.label).append(" > Shoot");
+        sb.append(shootPreloads ? "Shoot" + where(preloadShootAt) : "Start");
+        for (int i = 0; i < pickups.size(); i++) {
+            Pickup p = pickups.get(i);
+            sb.append(" > ").append(p == null ? "?" : p.label).append(" > Shoot").append(where(shootAt[i]));
+        }
         if (park) sb.append(" > Park");
         return sb.toString();
     }
+
+    private static String where(ShootAt s) { return s.node == null ? "" : " " + s.node; }
 }

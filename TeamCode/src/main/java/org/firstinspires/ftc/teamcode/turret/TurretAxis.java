@@ -29,9 +29,13 @@ public final class TurretAxis {
     private final AnalogInput absolute;
     private final HomingRoutine homing = new HomingRoutine();
     private int zero;
-    private boolean homed;
+    private boolean homed, invalidZero;
     private double lastError = Double.NaN;
     private double power;
+    // Integral of the aim error (rad*s) and when aim() last ran.
+    private double integral, lastAimTime = Double.NaN;
+    /** The integral only builds within this of the target, so a long move cannot wind it up. */
+    private static final double INTEGRAL_ZONE = Math.toRadians(10);
     private String status = "Not homed";
 
     // Re-home-on-pass edge tracking.
@@ -60,7 +64,8 @@ public final class TurretAxis {
                 status = "Kept home rejected: switch disagrees, re-home";
             }
         }
-        if (absolute != null && !zeroFromAbsolute()) status = "Absolute encoder needs calibration (Turret Absolute)";
+        if (absolute != null) zeroFromAbsolute();
+        if (homed && !insideTravel(angle())) rejectZero();
     }
 
     // ---------------------------------------------------------------- State
@@ -81,6 +86,7 @@ public final class TurretAxis {
 
     /** Why the turret will not move yet; keeps a homing failure visible on telemetry. */
     private String notHomedReason() {
+        if (invalidZero) return "Zero outside travel - confirm forward in INIT";
         return homing.state() == HomingRoutine.State.FAILED
                 ? homing.message() + " - G2 left stick button = turret is pointing forward"
                 : "Not homed";
@@ -91,6 +97,7 @@ public final class TurretAxis {
     }
 
     private void setZero(int newZero) {
+        invalidZero = false;
         zero = newZero;
         homed = true;
         savedZero = newZero;
@@ -136,26 +143,51 @@ public final class TurretAxis {
         return Math.toRadians(delta / encoderTurnsPerTurretTurn);
     }
 
-    /** Set the zero from the absolute encoder. No motion. False if there is none or it is uncalibrated. */
+    private static boolean insideTravel(double angle) {
+        return angle >= TurretConfig.minAngle() && angle <= TurretConfig.maxAngle();
+    }
+
+    // Keep the AUTO turn count only if the resulting position is physically possible.
+    // Guessing another repeat could put the cables a full encoder turn off.
+    static double resolveAbsolute(double angle, double previous, double period) {
+        if (Double.isFinite(previous)) angle += Math.rint((previous - angle) / period) * period;
+        return insideTravel(angle) ? angle : Double.NaN;
+    }
+
+    private boolean rejectZero() {
+        stop();
+        homed = false;
+        invalidZero = true;
+        status = notHomedReason();
+        return false;
+    }
+
+    /** Set the zero from the absolute encoder. No motion. */
     public boolean zeroFromAbsolute() {
-        double angle = absoluteAngle();
-        if (!Double.isFinite(angle)) return false;
-        if (homed) {
-            // The reading repeats every repeatDegrees() of turret travel. With a zero already known
-            // (an earlier OpMode this power-up), keep the repeat nearest to it, so a turret left far
-            // from forward is not mistaken for one near forward.
-            double period = Math.toRadians(TurretAbsoluteConfig.repeatDegrees());
-            angle += Math.rint((angle() - angle) / period) * period;
+        if (invalidZero) return false;
+        double raw = absoluteAngle();
+        if (!Double.isFinite(raw)) {
+            if (absolute != null) status = "Absolute encoder needs calibration (Turret Absolute)";
+            return false;
         }
+        double period = Math.toRadians(TurretAbsoluteConfig.repeatDegrees());
+        double previous = homed ? angle() : Double.NaN;
+        double angle = resolveAbsolute(raw, previous, period);
+        boolean savedZeroBad = !Double.isFinite(angle) && Double.isFinite(previous);
+        // A saved zero that puts the turret past its cable limits is wrong (e.g. the hub lost power
+        // and its encoder count reset). Fall back to the encoder alone, exactly as on a fresh boot.
+        if (savedZeroBad) angle = resolveAbsolute(raw, Double.NaN, period);
+        if (!Double.isFinite(angle)) return rejectZero();
         cancelHoming();
         setZero((int) Math.round(ticks() - angleToTicks(angle)));
-        status = "Zeroed from absolute encoder";
+        status = savedZeroBad ? "Saved zero was impossible; re-zeroed from absolute encoder (check barrel = 0 deg when forward)"
+                : "Zeroed from absolute encoder";
         return true;
     }
 
     // ---------------------------------------------------------------- Zeroing
 
-    /** Fallback without a switch: the barrel was aligned with robot forward by hand. No motion. */
+    /** The barrel was aligned with robot forward by hand. No motion. */
     public void confirmForwardZero() {
         cancelHoming();
         stop();
@@ -213,6 +245,7 @@ public final class TurretAxis {
 
     /** Open-loop power with soft limits. Refuses to move until homed and calibrated. */
     public void manual(double power) {
+        lastError = Double.NaN; // No position target during a jog or manual brake.
         trackSwitchPass();
         if (!homed || !TurretConfig.calibrated() || !Double.isFinite(power)) {
             stop();
@@ -258,8 +291,19 @@ public final class TurretAxis {
         double error = target - angle();
         double tolerance = TurretConfig.tolerance();
         double feedforward = Double.isFinite(targetRate) ? TurretConfig.KV * targetRate : 0;
+        double now = System.nanoTime() / 1e9, dt = now - lastAimTime;
+        lastAimTime = now;
+        double ki = TurretConfig.KI;
+        // Start over when the integral is off, aiming just (re)started (a jog or stop in between) or
+        // the target is far away. Inside the tolerance it is held, so it does not hunt back and forth.
+        if (!(ki > 0) || !(dt >= 0 && dt < 0.1) || Math.abs(error) >= INTEGRAL_ZONE) integral = 0;
+        else if (Math.abs(error) > tolerance) {
+            double max = Math.max(0, TurretConfig.I_MAX) / ki;
+            integral = Math.max(-max, Math.min(max, integral + error * dt));
+        }
         double power = TurretConfig.KP * error
                 + TurretConfig.KS * Math.max(-1, Math.min(1, error / tolerance))
+                + (ki > 0 ? ki * integral : 0)
                 + feedforward;
         manual(power);
         lastError = error;

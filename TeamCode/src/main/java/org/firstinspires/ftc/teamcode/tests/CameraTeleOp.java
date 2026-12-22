@@ -156,7 +156,7 @@ public class CameraTeleOp extends NextOpMode {
         boolean forceOpen = gamepad1.left_trigger > 0.5;
         if (shoot) flywheelOn = true;
         if (flywheelOn) {
-            double velocity = ShotTable.velocityFor(robot.turret.distanceToGoal());
+            double velocity = ShotTable.velocityFor(robot.turret.distanceToGoal(), robot.turret.tracker().audienceSelected());
             robot.flywheel.setTargetVelocity(Double.isFinite(velocity) ? velocity : ShooterConfig.FALLBACK_VELOCITY);
         }
         boolean ready = robot.turret.readyToShoot(robot.flywheel);
@@ -179,7 +179,7 @@ public class CameraTeleOp extends NextOpMode {
         Telemetry.log("Flywheel target/actual", String.format("%.0f / %.0f",
                 robot.flywheel.getGoalVelocity(), robot.flywheel.getCurrentVelocity()));
         Telemetry.log("Intake power", String.format("%.2f", robot.intake.getPower()));
-        Telemetry.log("Flower pulley", robot.flowerIntakePulley.isDown() ? "DOWN" : "up");
+        Telemetry.log("Flower pulley", robot.flowerIntakePulley.status());
     }
 
     @Override

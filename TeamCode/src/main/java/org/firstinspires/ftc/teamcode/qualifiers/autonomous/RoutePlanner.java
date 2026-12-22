@@ -115,11 +115,13 @@ public final class RoutePlanner {
         return cornerDegrees(a, b) <= ModularAutoConfig.CHAIN_MAX_CORNER_DEG;
     }
 
-    /** True if the flower ramp must move between these legs (so the robot must stop there). */
+    /**
+     * True if the robot must stop between these legs for the flower ramp: before a flower intake
+     * (ramp down, line up). Raising after a retreat needs no stop: it happens while driving, once
+     * the robot is clear of the flower (AutoActions.raiseRampWhenClear).
+     */
     public static boolean needsRampChangeBetween(Edge a, Edge b) {
-        boolean rampDownBefore = b.kind == Kind.INTAKE && pickupOf(b).needsRamp;
-        boolean rampUpAfter = a.kind == Kind.RETREAT && pickupOf(a).needsRamp;
-        return rampDownBefore || rampUpAfter;
+        return b.kind == Kind.INTAKE && pickupOf(b).needsRamp;
     }
 
     static Pickup pickupOf(Edge e) {
@@ -141,26 +143,50 @@ public final class RoutePlanner {
 
     /** One leg followed on its own. */
     public double legSeconds(Edge e) {
-        return lengthInches(e) / Math.max(1, ModularAutoConfig.AVG_SPEED_IN_S) + ModularAutoConfig.LEG_OVERHEAD_S;
+        return driveSeconds(e) + ModularAutoConfig.LEG_OVERHEAD_S;
+    }
+
+    /**
+     * Speed cap (in/s) for driving INTO a pickup so the robot does not ram it: FLOWER_INTAKE_SPEED_IN_S
+     * for Flower 1, FLOWER2_INTAKE_SPEED_IN_S for Flower 2, GARDEN_INTAKE_SPEED_IN_S for the garden. NaN for every other edge (no cap).
+     */
+    public static double intakeSpeedCap(Edge e) {
+        Pickup p = pickupOf(e);
+        if (e.kind != Kind.INTAKE || p == null) return Double.NaN;
+        double cap = p == Pickup.FLOWER2 ? ModularAutoConfig.FLOWER2_INTAKE_SPEED_IN_S
+                : p.needsRamp ? ModularAutoConfig.FLOWER_INTAKE_SPEED_IN_S : ModularAutoConfig.GARDEN_INTAKE_SPEED_IN_S;
+        return Double.isFinite(cap) && cap > 0 ? Math.max(1, cap) : Double.NaN;
+    }
+
+    /** A drive (not the retreat) that ends at a flower's approach point: brake gently into it. */
+    public static boolean gentleIntoFlowerApproach(Edge e) {
+        if (e.kind != Kind.TRANSIT) return false;
+        for (Pickup p : Pickup.values()) if (p.needsRamp && p.approach == e.to) return true;
+        return false;
+    }
+
+    private double driveSeconds(Edge e) {
+        double speed = Math.max(1, ModularAutoConfig.AVG_SPEED_IN_S);
+        double cap = intakeSpeedCap(e);
+        if (!Double.isNaN(cap)) speed = Math.min(speed, cap);
+        return lengthInches(e) / speed;
     }
 
     /**
      * A whole route: driving time, one overhead per separately followed group, and the flower
-     * ramp waits the navigator inserts (down before a flower intake, up after a flower retreat).
+     * ramp wait the navigator may insert before a flower intake (raising needs no wait).
      */
     public double routeSeconds(List<Edge> route) {
         if (route == null) return Double.POSITIVE_INFINITY;
-        double inches = 0, ramp = 0;
+        double drive = 0, ramp = 0;
         for (Edge e : route) {
-            inches += lengthInches(e);
+            drive += driveSeconds(e);
             Pickup p = pickupOf(e);
             if (p != null && p.needsRamp) {
                 if (e.kind == Kind.INTAKE) ramp += ModularAutoConfig.RAMP_DOWN_S;
-                if (e.kind == Kind.RETREAT) ramp += ModularAutoConfig.RAMP_UP_S;
             }
         }
-        return inches / Math.max(1, ModularAutoConfig.AVG_SPEED_IN_S)
-                + chains(route).size() * ModularAutoConfig.LEG_OVERHEAD_S + ramp;
+        return drive + chains(route).size() * ModularAutoConfig.LEG_OVERHEAD_S + ramp;
     }
 
     public double routeSeconds(Node from, Node to) { return routeSeconds(route(from, to)); }

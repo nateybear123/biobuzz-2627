@@ -17,6 +17,7 @@ import org.firstinspires.ftc.teamcode.dashboard.SlothboardTelemetry;
 import org.firstinspires.ftc.teamcode.pedro.Constants;
 import org.firstinspires.ftc.teamcode.pedro.PoseStorage;
 import org.firstinspires.ftc.teamcode.qualifiers.QualRobot;
+import org.firstinspires.ftc.teamcode.subsystems.BallIndicator;
 import org.firstinspires.ftc.teamcode.turret.AimConfig;
 import org.firstinspires.ftc.teamcode.turret.ShotGate;
 import org.firstinspires.ftc.teamcode.turret.ShotTable;
@@ -45,6 +46,7 @@ public abstract class QualAuto extends NextOpMode {
     private final String error;
     private final PoseHistory history = new PoseHistory();
     private final ShotGate gate = new ShotGate();
+    private final BallIndicator balls;
 
     private boolean shooting, forceOpen, flywheelOn, parking;
     private long loops;
@@ -60,6 +62,7 @@ public abstract class QualAuto extends NextOpMode {
         this.robot = robot;
         AimConfig.BLUE_ALLIANCE = blue; // Before initialize: the turret picks this alliance's CELL.
         robot.initialize(hardwareMap);
+        balls = new BallIndicator(hardwareMap);
         paths = new AutoPaths(blue);
 
         Follower created = null;
@@ -80,6 +83,7 @@ public abstract class QualAuto extends NextOpMode {
 
     @Override
     public void disabledPeriodic() {
+        balls.init(now());
         if (follower != null) {
             follower.localizer.update(); // Localizer only: follower.update() would drive.
             PoseStorage.save(follower.pose());
@@ -221,6 +225,8 @@ public abstract class QualAuto extends NextOpMode {
     @Override
     public void periodic() {
         double now = now();
+        balls.update(now, follower == null ? Double.NaN : Math.hypot(follower.velocity().vx, follower.velocity().vy));
+        Telemetry.log("Ball sensor", balls.status());
         if (!parking && AutoConfig.PARK_BY_S > 0 && now - startTime >= AutoConfig.PARK_BY_S) {
             if (routine != null) routine.cancel();
             routine = parkSequence();
@@ -239,7 +245,7 @@ public abstract class QualAuto extends NextOpMode {
         loops++;
 
         if (flywheelOn) {
-            double velocity = ShotTable.velocityFor(robot.turret.distanceToGoal());
+            double velocity = ShotTable.velocityFor(robot.turret.distanceToGoal(), robot.turret.tracker().audienceSelected());
             robot.flywheel.setTargetVelocity(Double.isFinite(velocity) ? velocity : ShooterConfig.FALLBACK_VELOCITY);
         }
         boolean ready = robot.turret.readyToShoot(robot.flywheel);
@@ -265,6 +271,7 @@ public abstract class QualAuto extends NextOpMode {
 
     @Override
     public void end() {
+        balls.off();
         if (routine != null) routine.cancel();
         if (follower != null) {
             PoseStorage.save(follower.pose()); // TeleOp starts from here.

@@ -90,7 +90,7 @@ public class ModularAutoTest {
         // Handoff table spot checks.
         assertPose("blue START", new Pose(88, 135, Math.toRadians(90)), Node.START.pose(b), true);
         assertPose("blue PARK", new Pose(134, 36, Math.toRadians(270)), Node.PARK.pose(b), true);
-        assertPose("blue FLOWER1_INTAKE", new Pose(133, 96, 0), Node.FLOWER1_INTAKE.pose(b), true);
+        assertPose("blue FLOWER1_INTAKE", new Pose(135, 96, 0), Node.FLOWER1_INTAKE.pose(b), true);
     }
 
     /** Exact 180-degree turns go the same (clockwise) way on both alliances, not by rounding luck. */
@@ -273,20 +273,21 @@ public class ModularAutoTest {
 
     // ---------------------------------------------------------------- Plan and estimates
 
-    @Test public void preferredFullOrderIsGardenFlower2Flower1AndDefault() {
+    @Test public void defaultOrderIsFlower1Flower2Garden() {
         assertEquals(Arrays.asList(Pickup.GARDEN, Pickup.FLOWER2, Pickup.FLOWER1), AutoPlan.Preset.FULL.pickups);
-        assertEquals(AutoPlan.Preset.FULL, new AutoPlan().preset());
+        assertEquals(Arrays.asList(Pickup.FLOWER1, Pickup.FLOWER2, Pickup.GARDEN), AutoPlan.Preset.DEFAULT.pickups);
+        assertEquals(AutoPlan.Preset.DEFAULT, new AutoPlan().preset());
         assertFalse(new AutoPlan().driveOnly);
     }
 
-    @Test public void parkEstimateIncludesFlowerRetreatAndRamp() {
+    @Test public void parkEstimateIncludesFlowerRetreat() {
         RoutePlanner planner = new RoutePlanner(Alliance.RED);
         double fromIntake = planner.parkSeconds(Node.FLOWER2_INTAKE);
         double fromApproach = planner.parkSeconds(Node.FLOWER2_APPROACH);
         double retreat = planner.routeSeconds(Arrays.asList(Edge.FLOWER2_RETREAT));
         assertEquals(fromApproach + retreat, fromIntake, 1e-9);
-        assertTrue("retreat estimate includes ramp-up wait",
-                retreat >= planner.legSeconds(Edge.FLOWER2_RETREAT) + org.firstinspires.ftc.teamcode.config.ModularAutoConfig.RAMP_UP_S - 1e-9);
+        assertEquals("ramp rises while driving: no wait after the retreat",
+                planner.legSeconds(Edge.FLOWER2_RETREAT), retreat, 1e-9);
         assertTrue(Double.isInfinite(planner.parkSeconds(null)));
     }
 

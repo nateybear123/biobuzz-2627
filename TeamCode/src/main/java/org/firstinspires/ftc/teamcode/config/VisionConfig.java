@@ -25,7 +25,7 @@ public final class VisionConfig {
      */
     public static boolean CAMERA_CALIBRATED = true;
     /** MEASURE: camera tilt up (positive) and yaw left (positive) relative to the barrel. */
-    public static double CAMERA_PITCH_DEG = 39, CAMERA_YAW_DEG = -5;
+    public static double CAMERA_PITCH_DEG = 39, CAMERA_YAW_DEG = 0;
     /** MEASURE: camera lens position relative to the turret pivot, inches. */
     public static double CAMERA_FORWARD = -4, CAMERA_LEFT = 0;
 

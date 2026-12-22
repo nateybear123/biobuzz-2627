@@ -117,6 +117,19 @@ public class GoalTrackerTest {
         assertEquals(0, tracker.correctionX(), 1e-9);
     }
 
+    @Test public void cameraSwitchingOffIgnoresTipEvidence() {
+        tracker.setCameraSwitching(false);
+        double turret = OdometryAim.bearing(-40, -50, 0, AimConfig.goalX(true, false), AimConfig.goalY());
+        List<TagSample> lowered = view(34, AimConfig.goalX(true, true), AimConfig.goalY(), -40, -50, 0, turret, false);
+        for (int i = 0; i < 100; i++) step(-40, -50, 0, turret, lowered);
+        assertTrue(tracker.audienceSelected());
+        assertEquals(0, tracker.autoSwitches());
+        assertFalse(tracker.tipSuspected(now));
+        tracker.setCameraSwitching(true); // Back on (next OpMode): the same evidence switches again.
+        for (int i = 0; i < 100; i++) step(-40, -50, 0, turret, lowered);
+        assertFalse(tracker.audienceSelected());
+    }
+
     @Test public void switchesWhenOtherCellRaises() {
         int frames = (int) (VisionConfig.SWITCH_CONFIRM_S / DT) + 2;
         double turret = OdometryAim.bearing(0, -50, Math.PI, AimConfig.goalX(false, true), AimConfig.goalY());

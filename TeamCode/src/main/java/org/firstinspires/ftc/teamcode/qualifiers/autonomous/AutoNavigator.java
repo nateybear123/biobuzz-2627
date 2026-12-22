@@ -16,12 +16,14 @@ import com.pedropathing.utils.Angle;
 
 import org.firstinspires.ftc.teamcode.config.AutoConfig;
 import org.firstinspires.ftc.teamcode.config.ModularAutoConfig;
+import org.firstinspires.ftc.teamcode.pedro.Constants;
 import org.firstinspires.ftc.teamcode.qualifiers.autonomous.AutoLocations.Edge;
 import org.firstinspires.ftc.teamcode.qualifiers.autonomous.AutoLocations.Kind;
 import org.firstinspires.ftc.teamcode.qualifiers.autonomous.AutoLocations.Node;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
 /**
@@ -55,7 +57,9 @@ public final class AutoNavigator {
 
     private final Follower follower;
     private final RoutePlanner planner;
-    private final Supplier<Command> rampDown, rampUp;
+    private final Supplier<Command> rampDown, lowerRampWhileDriving;
+    /** Given the flower's intake node: raise the ramp once the robot is clear of it. */
+    private final Function<Node, Command> raiseRampWhenClear;
     private final AutoLog log;
 
     private Node lastNode = Node.START;
@@ -65,12 +69,14 @@ public final class AutoNavigator {
     private Leg inFlight;
     private String lastLegResult = "-";
 
+    /** {@code lowerRampWhileDriving}: starts the ramp down without waiting; null = never early. */
     public AutoNavigator(Follower follower, RoutePlanner planner, Supplier<Command> rampDown,
-                         Supplier<Command> rampUp, AutoLog log) {
+                         Function<Node, Command> raiseRampWhenClear, Supplier<Command> lowerRampWhileDriving, AutoLog log) {
         this.follower = follower;
         this.planner = planner;
         this.rampDown = rampDown;
-        this.rampUp = rampUp;
+        this.raiseRampWhenClear = raiseRampWhenClear;
+        this.lowerRampWhileDriving = lowerRampWhileDriving;
         this.log = log;
     }
 
@@ -177,11 +183,24 @@ public final class AutoNavigator {
         log.event("NAV", lastNode + " -> " + goal + ": " + planner.describe(route)
                 + String.format(" (est %.1fs)", planner.routeSeconds(route)));
         List<Command> steps = new ArrayList<>();
-        for (List<Edge> chain : planner.chains(route)) {
+        List<List<Edge>> chains = planner.chains(route);
+        for (int i = 0; i < chains.size(); i++) {
+            List<Edge> chain = chains.get(i);
             Edge first = chain.get(0), last = chain.get(chain.size() - 1);
+            // The drive that ends at a flower's approach point: start lowering the ramp now, so the
+            // rampDown below finds it already down and does not wait.
+            if (ModularAutoConfig.RAMP_DOWN_WHILE_DRIVING && lowerRampWhileDriving != null && i + 1 < chains.size()) {
+                Edge next = chains.get(i + 1).get(0);
+                if (next.kind == Kind.INTAKE && RoutePlanner.pickupOf(next).needsRamp) steps.add(lowerRampWhileDriving.get());
+            }
+            // Always: makes sure the ramp is down and has had RAMP_DOWN_S (waits only what is left).
             if (first.kind == Kind.INTAKE && RoutePlanner.pickupOf(first).needsRamp) steps.add(rampDown.get());
             steps.add(new Leg(chain).command(false));
-            if (last.kind == Kind.RETREAT && RoutePlanner.pickupOf(last).needsRamp) steps.add(rampUp.get());
+            // Backing out of a flower: arm the raise BEFORE the retreat starts. It happens only once the
+            // measured pose is RAMP_UP_CLEARANCE_IN from the intake point, so never under the flower.
+            if (first.kind == Kind.RETREAT && RoutePlanner.pickupOf(first).needsRamp) {
+                steps.add(raiseRampWhenClear.apply(RoutePlanner.pickupOf(first).intake));
+            }
         }
         return sequential(steps.toArray(new Command[0]));
     }
@@ -210,9 +229,11 @@ public final class AutoNavigator {
         final String label;
         final double estimate;
         final boolean endsAtIntake;
-        final Path path;
+        Path path;
         Phase phase = Phase.DONE;
         double t0, phaseStart, stoppedSince = Double.NaN;
+        /** When the robot first reached the intake line of this leg (NaN = not yet). */
+        double intakeSince = Double.NaN;
         long startLoop;
 
         Leg(List<Edge> chain) {
@@ -241,6 +262,13 @@ public final class AutoNavigator {
                                 || (from == Node.START && physicallyAt(from, START_TOL_IN, START_TOL_DEG))
                                 || onPathNearStart()) {
                             startFollowing();
+                        } else if (chain.get(0).kind == Kind.RETREAT
+                                && (inEscapeZone(from) || nearLine(chain.get(0).path(planner.alliance())))) {
+                            // Twisted/shoved while picking up: back straight out from where it really is.
+                            log.event("NAV", String.format("Escape: %.1f in / %.0f deg off %s, straight back to %s",
+                                    distance(from), headingErrorDeg(from), from, chain.get(0).to));
+                            path = escapePath(chain);
+                            startFollowing();
                         } else if (correctable(from)) {
                             log.event("NAV", String.format("Correcting %.1f in onto %s before %s", distance(from), from, label));
                             follower.hold(from.pose(planner.alliance()));
@@ -267,11 +295,17 @@ public final class AutoNavigator {
                     break;
                 case FOLLOW: {
                     boolean finished = loops > startLoop + 1 && !follower.isBusy();
-                    boolean timedOut = now - t0 >= Math.max(AutoConfig.PATH_TIMEOUT_S, 2 * estimate);
+                    if (endsAtIntake && Double.isNaN(intakeSince) && onLastEdge()) intakeSince = now;
+                    double intaking = Double.isNaN(intakeSince) ? 0 : now - intakeSince;
+                    // Intake drives end on their own short clock (no 4 s wait pushing into a flower).
+                    boolean intakeDone = endsAtIntake && !Double.isNaN(intakeSince)
+                            && intaking >= planner.legSeconds(lastEdge()) + ModularAutoConfig.INTAKE_EXTRA_S;
+                    boolean timedOut = intakeDone || now - t0 >= Math.max(ModularAutoConfig.LEG_TIMEOUT_MIN_S, 2 * estimate);
                     if (finished || timedOut) { arrive(timedOut); break; }
-                    // Intake leg pressed against the wall/flower: stopped, close to the end, on the intake path.
-                    boolean stalled = endsAtIntake && speedInS() < ModularAutoConfig.SETTLE_SPEED_IN_S
-                            && distance(to) <= ModularAutoConfig.INTAKE_STALL_MAX_IN && onLastEdge();
+                    // Intake leg pressed against the wall/flower at the END of the line: done early. Stopped
+                    // further out it keeps pushing (collecting) until the intake clock above runs out.
+                    boolean stalled = endsAtIntake && intaking >= 0.5 && speedInS() < ModularAutoConfig.SETTLE_SPEED_IN_S
+                            && distance(to) <= ModularAutoConfig.INTAKE_STALL_MAX_IN && (onLastEdge() || inEscapeZone(to));
                     if (!stalled) stoppedSince = Double.NaN;
                     else if (Double.isNaN(stoppedSince)) stoppedSince = now;
                     else if (now - stoppedSince >= ModularAutoConfig.INTAKE_STALL_S) {
@@ -291,6 +325,7 @@ public final class AutoNavigator {
 
         private void startFollowing() {
             stoppedSince = Double.NaN;
+            intakeSince = Double.NaN;
             follower.follow(path);
             startLoop = loops;
             setPhase(Phase.FOLLOW);
@@ -304,6 +339,9 @@ public final class AutoNavigator {
             } else if (endsAtIntake && onLastEdge()) {
                 // Stopped short in the POLLEN/flower but still on the intake line: retreat is safe from here.
                 confirm(String.format("%s %.1f in short of %s, on the intake path", why, distance(to), to));
+            } else if (endsAtIntake && (inEscapeZone(to) || (timedOut && !Double.isNaN(intakeSince) && onLastEdgeLoose()))) {
+                // Twisted/shoved off the line by the flower: the retreat escapes from here.
+                confirm(String.format("%s %.1f in / %.0f deg off %s (pushed off the line)", why, distance(to), headingErrorDeg(to), to));
             } else if (!endsAtIntake && correctable(to)) {
                 log.event("NAV", String.format("%s %s %.1f in / %.0f deg off; correcting", label, why, distance(to), headingErrorDeg(to)));
                 follower.hold(to.pose(planner.alliance()));
@@ -336,13 +374,55 @@ public final class AutoNavigator {
             return onPath(path, 0.0, 0.25);
         }
 
+        private Edge lastEdge() { return chain.get(chain.size() - 1); }
+
         /** Robot is on the final (intake) edge of this leg. */
         private boolean onLastEdge() {
-            return onPath(chain.get(chain.size() - 1).path(planner.alliance()), 0.0, 1.0);
+            return onPath(lastEdge().path(planner.alliance()), 0.0, 1.0);
         }
+
+        private boolean onLastEdgeLoose() { return nearLine(lastEdge().path(planner.alliance())); }
     }
 
     // ---------------------------------------------------------------- Internals
+
+    /**
+     * Along an intake/retreat line, twisted or shoved by the flower is fine: within half of
+     * RETREAT_ESCAPE_MAX_IN sideways and RETREAT_ESCAPE_MAX_DEG of its heading.
+     */
+    private boolean nearLine(Path p) {
+        Pose r = follower.pose();
+        double t = p.curve.closestParameter(Vector2D.cartesian(r.x(), r.y()));
+        if (!(t >= 0 && t <= 1)) return false;
+        Pose c = p.get(t);
+        return Math.hypot(c.x() - r.x(), c.y() - r.y()) <= ModularAutoConfig.RETREAT_ESCAPE_MAX_IN / 2
+                && Math.toDegrees(Math.abs(Angle.normalizeSigned(c.heading() - r.heading()))) <= ModularAutoConfig.RETREAT_ESCAPE_MAX_DEG;
+    }
+
+    /** Close enough to a pickup's intake point to back straight out of it. */
+    private boolean inEscapeZone(Node intake) {
+        return AutoLocations.Pickup.atIntake(intake) != null
+                && distance(intake) <= ModularAutoConfig.RETREAT_ESCAPE_MAX_IN
+                && headingErrorDeg(intake) <= ModularAutoConfig.RETREAT_ESCAPE_MAX_DEG;
+    }
+
+    /**
+     * Straight line from the measured pose to the retreat's end (the approach point), turning back
+     * to the approach heading on the way, then the rest of the chain as authored.
+     */
+    private Path escapePath(List<Edge> chain) {
+        Pose p = follower.pose();
+        Pose end = chain.get(0).to.pose(planner.alliance());
+        final double start = p.heading();
+        final double turn = Angle.normalizeSigned(end.heading() - start);
+        Path line = Paths.line(new Pose(p.x(), p.y(), start), new Pose(end.x(), end.y(), end.heading()))
+                .heading((curve, t) -> Angle.normalize(start + turn * curve.pathCompletion(t)));
+        if (chain.size() == 1) return line;
+        Path[] parts = new Path[chain.size()];
+        parts[0] = line;
+        for (int i = 1; i < parts.length; i++) parts[i] = edgePath(chain.get(i));
+        return Paths.path(parts);
+    }
 
     private boolean correctable(Node node) {
         return node != Node.START && AutoLocations.Pickup.atIntake(node) == null
@@ -360,10 +440,30 @@ public final class AutoNavigator {
     }
 
     private Path buildPath(List<Edge> chain) {
-        if (chain.size() == 1) return chain.get(0).path(planner.alliance());
+        if (chain.size() == 1) return edgePath(chain.get(0));
         Path[] parts = new Path[chain.size()];
-        for (int i = 0; i < parts.length; i++) parts[i] = chain.get(i).path(planner.alliance());
+        for (int i = 0; i < parts.length; i++) parts[i] = edgePath(chain.get(i));
         return Paths.path(parts);
+    }
+
+    /**
+     * The edge's path, with per-leg limits Pedro applies only while following it: driving INTO a
+     * flower or the garden is capped at FLOWER/GARDEN_INTAKE_SPEED_IN_S (maxVelocityConstraint is in in/s; maxPathSpeed
+     * is a fraction, do not use it for this), and drives ending at a flower's approach point brake
+     * at FLOWER_APPROACH_BRAKING of full braking.
+     */
+    private Path edgePath(Edge e) {
+        Path path = e.path(planner.alliance());
+        double cap = RoutePlanner.intakeSpeedCap(e);
+        if (!Double.isNaN(cap)) return path.with(Constants.foresightConfig.maxVelocityConstraint.at(cap));
+        // Short hops (e.g. NORTH -> Flower 2, 8 in) skip it: there it kept the leg from ever finishing.
+        if (RoutePlanner.gentleIntoFlowerApproach(e) && planner.lengthInches(e) >= ModularAutoConfig.FLOWER_APPROACH_BRAKING_MIN_IN) {
+            double braking = ModularAutoConfig.FLOWER_APPROACH_BRAKING;
+            if (braking > 0 && braking < 1) {
+                return path.with(Constants.foresightConfig.maxDecelerationScale.at(braking));
+            }
+        }
+        return path;
     }
 
     private void setLost(String reason) {

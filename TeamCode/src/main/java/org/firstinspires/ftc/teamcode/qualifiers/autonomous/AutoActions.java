@@ -15,8 +15,9 @@ import org.firstinspires.ftc.teamcode.qualifiers.QualRobot;
 import org.firstinspires.ftc.teamcode.qualifiers.autonomous.AutoLocations.Node;
 import org.firstinspires.ftc.teamcode.qualifiers.autonomous.AutoLocations.Pickup;
 import org.firstinspires.ftc.teamcode.turret.GoalTracker;
+import org.firstinspires.ftc.teamcode.turret.LastBallBoost;
 import org.firstinspires.ftc.teamcode.turret.ShotGate;
-import org.firstinspires.ftc.teamcode.turret.ShotTable;
+import org.firstinspires.ftc.teamcode.turret.ShotRegression;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -46,12 +47,27 @@ public final class AutoActions {
     private final DoubleSupplier elapsed;
     private final AutoLog log;
     private final ShotGate gate = new ShotGate();
+    private final LastBallBoost lastBallBoost = new LastBallBoost();
     private final PollenEstimate pollen = new PollenEstimate();
     private final boolean live;
 
     private boolean shooting, flywheelOn, parking;
     private int plannedTipsUsed, lastSwitchCount;
     private boolean lastVolleyTipped;
+    /**
+     * A volley has started feeding: if it pauses (turret knocked off by a shot) the blocker reopens
+     * as soon as the turret is aimed again, without waiting for the flywheel to recover from the
+     * shot's dip (it is not required again once feeding, same as the volley's own check).
+     */
+    private boolean volleyFeeding;
+    /**
+     * Tip check pending since a volley that launched POLLEN (VISION mode): the turret keeps the
+     * camera on the CELL while driving; {@link #resolveTipCheck} decides after the next pickup.
+     */
+    private boolean tipCheckPending, cellAtVolley;
+    private double volleyEndedAt = Double.NaN;
+    private int launchedAtVolley;
+    private String volleyLabel = "";
     private String module = "Waiting for PLAY", detail = "-";
     private String shotState = "-";
 
@@ -94,15 +110,23 @@ public final class AutoActions {
 
     /** Flywheel speed, shot gate and feeding. Call once per loop after the turret update. */
     public void periodic() {
+        updateRampRaise();
         if (!live) {
             robot.pollenBlocker.setOpen(false);
             robot.intake.setFeeding(false);
         } else {
+            // AUTO has its own fit and boost (ModularAutoConfig), so tuning AUTO never changes TeleOp.
+            double boost = lastBallBoost.update(now(), gate.isOpen(),
+                    ModularAutoConfig.AUTO_LAST_BALL_BOOST, ModularAutoConfig.AUTO_LAST_BALL_BOOST_AFTER_S,
+                    ModularAutoConfig.AUTO_FIRST_BALL_OFFSET);
             if (flywheelOn) {
-                double velocity = ShotTable.velocityFor(robot.turret.distanceToGoal());
-                robot.flywheel.setTargetVelocity(Double.isFinite(velocity) ? velocity : ShooterConfig.FALLBACK_VELOCITY);
+                double velocity = ShotRegression.predict(ModularAutoConfig.AUTO_SLOPE, ModularAutoConfig.AUTO_INTERCEPT,
+                        ShooterConfig.REGRESSION_MIN_DISTANCE, ShooterConfig.REGRESSION_MAX_DISTANCE,
+                        robot.turret.distanceToGoal());
+                robot.flywheel.setTargetVelocity(Math.max(0,
+                        (Double.isFinite(velocity) ? velocity : ShooterConfig.FALLBACK_VELOCITY) + boost + autoOffset()));
             }
-            boolean ready = robot.turret.readyToShoot(robot.flywheel);
+            boolean ready = volleyFeeding ? robot.turret.aligned() : robot.turret.readyToShoot(robot.flywheel);
             robot.pollenBlocker.setOpen(gate.update(now(), shooting, false, ready));
             robot.intake.setFeeding(gate.isOpen());
         }
@@ -115,24 +139,85 @@ public final class AutoActions {
         }
     }
 
+    /** AUTO-only flywheel adjustment: overall plus the shooting node the robot is at. */
+    private double autoOffset() {
+        Node at = nav.lastNode();
+        return ModularAutoConfig.AUTO_FLYWHEEL_OFFSET
+                + (at == Node.SOUTH ? ModularAutoConfig.SOUTH_FLYWHEEL_OFFSET
+                : at == Node.NORTH ? ModularAutoConfig.NORTH_FLYWHEEL_OFFSET : 0)
+                + (robot.turret.tracker().audienceSelected() ? 0 : ModularAutoConfig.FAR_CELL_FLYWHEEL_OFFSET);
+    }
+
     public void startMatch() {
         flywheelOn = live;
         lastSwitchCount = robot.turret.tracker().autoSwitches();
         log.event("PLAN", plan.alliance + (live ? "" : " DRIVE-ONLY") + ": " + plan.sequenceText()
-                + ", CELL mode " + plan.cellMode + ", start delay " + plan.startDelayS + "s");
+                + ", CELL mode " + plan.cellMode + (ModularAutoConfig.CAMERA_SWITCHES_CELL
+                        ? " (camera CELL switching after the first volley)" : " (camera CELL switching OFF)")
+                + ", start delay " + plan.startDelayS + "s");
     }
 
     // ---------------------------------------------------------------- Mechanism pieces
 
-    public Command rampDown() {
-        return sequential(live ? robot.flowerIntakePulley.down() : skip(),
-                waitSeconds(() -> ModularAutoConfig.RAMP_DOWN_S));
+    /** When the ramp was last commanded down (NaN = up). Tracked in DRIVE-ONLY mode too, for timing. */
+    private double rampDownAt = Double.NaN;
+
+    /** Flower intake point the ramp is waiting to be clear of before it rises; null = nothing pending. */
+    private Node raiseWhenClearOf;
+
+    /**
+     * After backing out of a flower: raise the ramp once the robot is RAMP_UP_CLEARANCE_IN from
+     * {@code intake} (checked every loop in {@link #periodic}). Never waits; the robot keeps driving.
+     */
+    public Command raiseRampWhenClear(Node intake) {
+        return instant(() -> {
+            if (!Double.isNaN(rampDownAt)) raiseWhenClearOf = intake;
+        });
     }
 
-    public Command rampUp() {
-        return sequential(live ? robot.flowerIntakePulley.up() : skip(),
-                waitSeconds(() -> ModularAutoConfig.RAMP_UP_S));
+    private void updateRampRaise() {
+        if (raiseWhenClearOf == null) return;
+        if (nav.lost()) return; // Position unknown: never lift blind; it may still be under the flower.
+        double away = nav.distance(raiseWhenClearOf);
+        if (away < ModularAutoConfig.RAMP_UP_CLEARANCE_IN) return;
+        if (live) robot.flowerIntakePulley.setDown(false);
+        rampDownAt = Double.NaN;
+        log.event("RAMP", String.format("Up: %.1f in clear of %s", away, raiseWhenClearOf));
+        raiseWhenClearOf = null;
     }
+
+    /** The flower intake point nearest the robot (to stay clear of when raising during park). */
+    private Node nearestFlowerIntake() {
+        Node best = null;
+        for (Pickup p : Pickup.values()) {
+            if (p.needsRamp && (best == null || nav.distance(p.intake) < nav.distance(best))) best = p.intake;
+        }
+        return best;
+    }
+
+    /** Start lowering the ramp without waiting (at the start of the drive to a flower). */
+    public Command lowerRampWhileDriving() {
+        return instant(() -> {
+            raiseWhenClearOf = null; // Heading to a flower again: keep it down.
+            if (!Double.isNaN(rampDownAt)) return; // Already down.
+            if (live) robot.flowerIntakePulley.setDown(true);
+            rampDownAt = now();
+        });
+    }
+
+    /** Ramp down, then wait until it has had RAMP_DOWN_S to get there (less if it started earlier). */
+    public Command rampDown() {
+        return lazy(() -> {
+            raiseWhenClearOf = null;
+            if (Double.isNaN(rampDownAt)) {
+                if (live) robot.flowerIntakePulley.setDown(true);
+                rampDownAt = now();
+            }
+            final double remaining = Math.max(0, ModularAutoConfig.RAMP_DOWN_S - (now() - rampDownAt));
+            return waitSeconds(() -> remaining);
+        });
+    }
+
 
     private Command intakeOn() { return live ? robot.intake.turnOn() : skip(); }
     private Command intakeOff() { return live ? robot.intake.turnOff() : skip(); }
@@ -163,6 +248,12 @@ public final class AutoActions {
 
     public boolean tipSuspected() { return robot.turret.tracker().tipSuspected(now()); }
 
+    /** True once a volley has launched POLLEN: before that nothing of ours can have tipped the HIVE. */
+    private boolean launchedAny;
+
+    /** Whether the camera may switch the CELL now (see ModularAutoConfig.CAMERA_SWITCHES_CELL). */
+    public boolean cameraMaySwitchCell() { return ModularAutoConfig.CAMERA_SWITCHES_CELL && launchedAny; }
+
     // ---------------------------------------------------------------- Shooting
 
     /**
@@ -170,15 +261,35 @@ public final class AutoActions {
      * re-check the CELL, drive to the other front-facing node and shoot again (at most
      * MAX_REPOSITIONS times, and only if there is time left to still park).
      */
-    public Command shootAtActiveCell(String label) {
+    public Command shootAtActiveCell(String label) { return shoot(label, null); }
+
+    /** Fixed shooting node for the volley in progress; null = in front of the raised CELL (AUTO). */
+    private Node fixedShootNode;
+
+    /**
+     * Shoot what is held. {@code at} null = AUTO: go to the node in front of the raised CELL, and
+     * move again if the HIVE tips. A fixed node: shoot from there whichever CELL is raised (the
+     * turret aims at it); after a tip it re-shoots from the same node. Shooting the far CELL from
+     * SOUTH (or the audience CELL from NORTH) lobs over the other CELL and can drop into it.
+     */
+    public Command shoot(String label, Node at) {
         final int attempts = 1 + Math.max(0, ModularAutoConfig.MAX_REPOSITIONS);
         Command[] tries = new Command[attempts];
         for (int i = 0; i < attempts; i++) {
             final int attempt = i;
-            tries[i] = lazy(() -> volleyAttempt(label, attempt));
+            tries[i] = lazy(() -> {
+                fixedShootNode = at;
+                // Nothing to shoot: leave the check for the next pickup (the HIVE may still be tipping).
+                if (attempt == 0 && pollen.held() > 0) resolveTipCheck("before volley " + label);
+                return volleyAttempt(label, attempt);
+            });
         }
-        return sequential(module("Shoot " + label), sequential(tries), intakeOff());
+        return sequential(module("Shoot " + label + (at == null ? "" : " at " + at)), sequential(tries),
+                instant(() -> fixedShootNode = null), intakeOff());
     }
+
+    /** Where this volley shoots from: the fixed node, or in front of the raised CELL. */
+    private Node shootNode() { return fixedShootNode != null ? fixedShootNode : shootingNodeForActiveCell(); }
 
     private Command volleyAttempt(String label, int attempt) {
         if (aborted()) return skip();
@@ -187,8 +298,10 @@ public final class AutoActions {
             return skip();
         }
         if (attempt > 0 && !lastVolleyTipped) return skip();
-        Node target = shootingNodeForActiveCell();
-        double need = nav.secondsTo(target) + ModularAutoConfig.VOLLEY_ESTIMATE_S
+        Node target = shootNode();
+        // Only a SHORT volley has to fit: if time runs out mid-volley the park deadline stops it
+        // and parks, so some POLLEN still score instead of none.
+        double need = nav.secondsTo(target) + ModularAutoConfig.MIN_VOLLEY_S
                 + (plan.park ? nav.planner().parkSeconds(target) : 0) + ModularAutoConfig.PARK_BUFFER_S;
         if (remaining() < need) {
             log.event("SKIP", String.format("Shoot %s at %s: needs %.1fs incl. park, %.1fs left; keeping ~%d",
@@ -203,7 +316,7 @@ public final class AutoActions {
 
     /** Why the robot is not ready to shoot from {@code node}, or null if it is. */
     private String notReadyReason(Node node, boolean needFlywheel) {
-        if (shootingNodeForActiveCell() != node) return "active CELL is now in front of " + shootingNodeForActiveCell();
+        if (shootNode() != node) return "active CELL is now in front of " + shootingNodeForActiveCell();
         if (!nav.physicallyAt(node, ModularAutoConfig.SHOOT_POS_TOL_IN, ModularAutoConfig.SHOOT_HEADING_TOL_DEG))
             return String.format("not on %s (%.1f in, %.0f deg)", node, nav.distance(node), nav.headingErrorDeg(node));
         if (!nav.settled()) return String.format("still moving (%.1f in/s)", nav.speedInS());
@@ -237,7 +350,7 @@ public final class AutoActions {
                     startCell[0] = tracker.audienceSelected();
                     switchesAtStart[0] = tracker.autoSwitches();
                     lastVolleyTipped = false;
-                    boolean cellMoved = shootingNodeForActiveCell() != node;
+                    boolean cellMoved = shootNode() != node;
                     skip[0] = !nav.at(node) || cellMoved;
                     if (skip[0]) {
                         // CELL changed while driving: let the next attempt go to the other node.
@@ -262,6 +375,7 @@ public final class AutoActions {
                         shotState = why == null ? "READY" : "waiting: " + why;
                         if (why == null) {
                             feeding[0] = true;
+                            volleyFeeding = true;
                             if (!live) simFeedStart[0] = now;
                         } else if (now - t0[0] >= ModularAutoConfig.READY_TIMEOUT_S) {
                             abandoned[0] = true;
@@ -287,13 +401,27 @@ public final class AutoActions {
                         || now() - t0[0] >= ModularAutoConfig.VOLLEY_TIMEOUT_S)
                 .setEnd(condition -> {
                     shooting = false;
+                    volleyFeeding = false;
                     // Ivy also ends steps of a cancelled sequence that never started: nothing to report.
                     if (!started[0] || skip[0]) return;
                     started[0] = false;
                     int fired;
                     if (live) fired = pollen.onFeed(openTime[0], AutoConfig.FEED_TIME_S);
                     else fired = feeding[0] && !tipped[0] && !abandoned[0] ? pollen.simulateFeedAll() : 0;
+                    if (fired > 0 && !launchedAny) {
+                        launchedAny = true;
+                        if (ModularAutoConfig.CAMERA_SWITCHES_CELL) log.event("CELL", "First volley launched: the camera may switch the CELL from now on");
+                    }
                     lastVolleyTipped = tipped[0] && pollen.held() > 0;
+                    // A tip already seen during the volley needs no check; otherwise watch while driving.
+                    if (live && !tipped[0] && fired > 0 && plan.cellMode == AutoPlan.CellMode.VISION
+                            && robot.turret.cameraAvailable()) {
+                        tipCheckPending = true;
+                        cellAtVolley = robot.turret.tracker().audienceSelected();
+                        volleyEndedAt = now();
+                        launchedAtVolley = fired;
+                        volleyLabel = label;
+                    }
                     double took = now() - t0[0];
                     String end = tipped[0] ? "HIVE tipped" : abandoned[0] ? "ABANDONED (" + reason[0] + ")"
                             : condition == EndCondition.INTERRUPTED ? "stopped (STOP or park)"
@@ -303,6 +431,33 @@ public final class AutoActions {
                     shotState = "-";
                     if (plan.cellMode == AutoPlan.CellMode.PLANNED) applyPlannedTips(switchesAtStart[0]);
                 });
+    }
+
+    /**
+     * Decide whether the HIVE tipped after the last volley. Runs after the next pickup (and before
+     * any volley), while the turret has kept the camera on the CELL the whole drive:
+     *  - the camera saw the tip -> the tracker already switched; nothing to do;
+     *  - the CELL was seen still RAISED at least TIP_SETTLE_S after the volley -> no tip, keep it;
+     *  - neither -> assume it tipped (scoring into the raised CELL tips it) and aim at the other.
+     */
+    public void resolveTipCheck(String when) {
+        if (!tipCheckPending) return;
+        tipCheckPending = false;
+        GoalTracker tracker = robot.turret.tracker();
+        double since = now() - volleyEndedAt;
+        if (tracker.audienceSelected() != cellAtVolley) {
+            log.event("CELL", String.format("Tip after volley %s was SEEN while driving; target %s (%s)",
+                    volleyLabel, robot.turret.targetName(), when));
+        } else if (ModularAutoConfig.TRUST_RAISED_READING
+                && tracker.selectedRaisedAt() >= volleyEndedAt + ModularAutoConfig.TIP_SETTLE_S
+                && !(tracker.selectedLoweredAt() > tracker.selectedRaisedAt())) {
+            log.event("CELL", String.format("No tip after volley %s: CELL seen RAISED %.1fs after it; keeping %s (%s)",
+                    volleyLabel, tracker.selectedRaisedAt() - volleyEndedAt, robot.turret.targetName(), when));
+        } else if (ModularAutoConfig.ASSUME_TIP_AFTER_VOLLEY) {
+            tracker.assumeTip(now(), volleyEndedAt + ModularAutoConfig.TIP_SETTLE_S);
+            log.event("CELL", String.format("Tip ASSUMED after volley %s (~%d launched, not seen in %.1fs); target now %s (%s)",
+                    volleyLabel, launchedAtVolley, since, robot.turret.targetName(), when));
+        }
     }
 
     /**
@@ -341,8 +496,16 @@ public final class AutoActions {
             }
             double need = cycleSeconds(p);
             if (remaining() < need) {
-                log.event("SKIP", String.format("Collect %s: cycle + park needs %.1fs, %.1fs left", p.label, need, remaining()));
-                return skip();
+                // No time to shoot it, but maybe to grab it and park loaded for TeleOp.
+                double grab = collectThenParkSeconds(p);
+                if (ModularAutoConfig.COLLECT_FOR_TELEOP && remaining() >= grab) {
+                    log.event("PLAN", String.format("Collect %s for TELEOP: shooting too (%.1fs) does not fit, "
+                            + "collect + park (%.1fs) does; %.1fs left", p.label, need, grab, remaining()));
+                } else {
+                    log.event("SKIP", String.format("Collect %s: cycle + park needs %.1fs (collect + park %.1fs), %.1fs left",
+                            p.label, need, grab, remaining()));
+                    return skip();
+                }
             }
             List<Command> steps = new ArrayList<>();
             steps.add(module("Collect " + p.label));
@@ -354,6 +517,7 @@ public final class AutoActions {
                 if (nav.at(p.intake)) {
                     pollen.onPickup();
                     log.event("PICK", p.label + ": assumed 4 collected" + (live ? "" : " (simulated)"));
+                    resolveTipCheck("after " + p.label + " pickup");
                 } else {
                     log.event("ABORT", p.label + " intake not reached (at " + nav.lastNode() + ")");
                 }
@@ -364,16 +528,25 @@ public final class AutoActions {
         });
     }
 
+    /** Collect, then park straight from the pickup (holding it for TeleOp) + buffer. */
+    public double collectThenParkSeconds(Pickup p) {
+        RoutePlanner planner = nav.planner();
+        return nav.secondsTo(p.intake) + AutoConfig.INTAKE_DWELL_S
+                + (plan.park ? planner.parkSeconds(p.intake) : 0) + ModularAutoConfig.PARK_BUFFER_S;
+    }
+
     /** Collect + shoot (worst shooting node) + park afterwards + buffer, from the confirmed node. */
     public double cycleSeconds(Pickup p) {
         RoutePlanner planner = nav.planner();
         double collect = nav.secondsTo(p.intake) + AutoConfig.INTAKE_DWELL_S;
-        double worst = 0;
-        for (Node shootAt : new Node[]{Node.SOUTH, Node.NORTH}) {
-            double t = planner.routeSeconds(p.intake, shootAt) + (plan.park ? planner.parkSeconds(shootAt) : 0);
-            worst = Math.max(worst, t);
-        }
-        return collect + worst + ModularAutoConfig.VOLLEY_ESTIMATE_S + ModularAutoConfig.PARK_BUFFER_S;
+        // Shooting node: the one picked in the menu, else the one in front of the CELL raised NOW.
+        // (Was: always the slower of SOUTH/NORTH, which skipped the last pickup far too early. If the
+        // HIVE tips later, the dynamic park deadline in ModularAuto still parks in time.)
+        int slot = plan.pickups.indexOf(p);
+        Node fixed = slot >= 0 && slot < plan.shootAt.length ? plan.shootAt[slot].node : null;
+        Node shootAt = fixed != null ? fixed : shootingNodeForActiveCell();
+        double after = planner.routeSeconds(p.intake, shootAt) + (plan.park ? planner.parkSeconds(shootAt) : 0);
+        return collect + after + ModularAutoConfig.VOLLEY_ESTIMATE_S + ModularAutoConfig.PARK_BUFFER_S;
     }
 
     // ---------------------------------------------------------------- Parking and stopping
@@ -409,11 +582,10 @@ public final class AutoActions {
                         log.event("ABORT", "Not parking: position unknown (" + nav.lostReason() + ")");
                         return nav.holdHere();
                     }
-                    Pickup inside = Pickup.atIntake(nav.lastNode());
-                    // At a flower, raise the ramp only after backing out (the navigator does that).
-                    // Ramp left down (park triggered between ramp-down and the flower): raise it and WAIT before driving.
-                    Command ramp = !live || (inside != null && inside.needsRamp) ? skip()
-                            : robot.flowerIntakePulley.isDown() ? rampUp() : robot.flowerIntakePulley.up();
+                    // Ramp down: it rises once the robot is clear of the nearest flower (at once if it
+                    // already is), never while still under it. The route to PARK backs out first.
+                    Command ramp = Double.isNaN(rampDownAt) ? (live ? robot.flowerIntakePulley.up() : skip())
+                            : raiseRampWhenClear(nearestFlowerIntake());
                     return sequential(ramp, nav.goTo(Node.PARK));
                 }),
                 instant(() -> {

@@ -22,6 +22,11 @@ public final class TransferConfig {
      * flywheel slowing after a shot), but only after it has been open MIN_OPEN_S.
      */
     public static boolean RECHECK_BETWEEN_SHOTS = false;
+    /**
+     * Qual TeleOp: holding SHOOT (RT) this long without READY opens the blocker anyway (flywheel
+     * must be on), so a bad aim reading never stops the driver from shooting. Seconds.
+     */
+    public static double TELEOP_FORCE_OPEN_AFTER_S = 1.0;
     /** Shortest time the blocker stays open once it opens, seconds. */
     public static double MIN_OPEN_S = 0.3;
 }

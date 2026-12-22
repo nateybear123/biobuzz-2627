@@ -11,6 +11,7 @@ import org.firstinspires.ftc.teamcode.config.DriveConfig;
 import org.firstinspires.ftc.teamcode.dashboard.PedroDrawing;
 import org.firstinspires.ftc.teamcode.dashboard.PoseHistory;
 import org.firstinspires.ftc.teamcode.pedro.Constants;
+import org.firstinspires.ftc.teamcode.pedro.GuardedLocalizer;
 import org.firstinspires.ftc.teamcode.pedro.PoseStorage;
 import org.firstinspires.ftc.teamcode.subsystems.Turret;
 import org.firstinspires.ftc.teamcode.turret.AimConfig;
@@ -27,6 +28,15 @@ public final class DriveAim {
     private boolean poseSeeded, headingSet;
     private String poseSource = "None";
     private boolean lastSelect, lastReset, lastHeadingReset, lastAtStart, poseResetPending;
+    /**
+     * The pose INIT seeded (AUTO hand-off or configured start), kept until PLAY. The robot may not
+     * move in INIT, so if the Pinpoint reports anything else it dropped or reset the pose: re-apply it.
+     */
+    private Pose seed;
+    private int seedReapplied;
+    /** When the seed was last written; the Pinpoint gets a moment to report it before it is checked. */
+    private double seedWrittenAt = Double.NEGATIVE_INFINITY;
+    private static final double SEED_SETTLE_S = 0.3;
     // Last stick commands after DriveConfig scaling and acceleration limiting.
     private double lastForward, lastStrafe, lastTurn, lastDriveTime = Double.NaN;
 
@@ -47,7 +57,12 @@ public final class DriveAim {
     public String error() { return error; }
     public Follower follower() { return follower; }
     public boolean poseSeeded() { return poseSeeded; }
-    public String poseSource() { return poseSource; }
+    public String poseSource() {
+        String source = seedReapplied == 0 ? poseSource
+                : poseSource + " | PINPOINT LOST THE POSE, re-applied x" + seedReapplied + " (check its cable)";
+        int badReads = GuardedLocalizer.rejectedReads();
+        return badReads == 0 ? source : source + " | Pinpoint failed " + badReads + " reads since the app started (check its cable)";
+    }
 
     public String poseCoordinates() {
         if (follower == null) return "Unavailable";
@@ -79,29 +94,53 @@ public final class DriveAim {
         }
         lastAtStart = atStart;
         // Localizer only: follower.update() would also command the drivetrain.
-        if (follower != null) follower.localizer.update();
+        if (follower != null) {
+            follower.localizer.update();
+            keepSeed(false);
+        }
         draw();
+    }
+
+    /** INIT: the Pinpoint must still report the seeded pose; if it does not, write it again. */
+    private void keepSeed(boolean force) {
+        if (seed == null || !poseSeeded || (!force && System.nanoTime() / 1e9 - seedWrittenAt < SEED_SETTLE_S)) return;
+        Pose p = follower.pose();
+        double headingOff = Math.abs(Math.toDegrees(Math.atan2(Math.sin(p.heading() - seed.heading()),
+                Math.cos(p.heading() - seed.heading()))));
+        if (Math.hypot(p.x() - seed.x(), p.y() - seed.y()) <= 1.0 && headingOff <= 2.0) return;
+        writeSeed();
+        seedReapplied++;
+        poseResetPending = true;
+    }
+
+    private void writeSeed() {
+        follower.setPose(seed);
+        seedWrittenAt = System.nanoTime() / 1e9;
     }
 
     /** Use the pose left by AUTO if there is one, otherwise the configured start pose. */
     private void seedPose(boolean preferStored) {
         if (follower == null) return;
         if (preferStored && PoseStorage.has()) {
-            follower.setPose(PoseStorage.get());
+            seed = PoseStorage.get();
+            writeSeed();
             poseSeeded = true;
-            poseSource = "From AUTO (INIT X / square: use start pose instead)";
+            poseSource = String.format("From AUTO (%.1f, %.1f, %.0f deg) (INIT X / square: use start pose instead)",
+                    seed.x(), seed.y(), Math.toDegrees(seed.heading()));
             poseResetPending = true;
         } else if (AimConfig.startPoseSet()) {
             setFtcPose(AimConfig.startX(), AimConfig.startY(), AimConfig.startHeading());
             poseSource = "Configured start";
         } else {
+            seed = null;
             poseSeeded = false;
             poseSource = "Set AimConfig start pose";
         }
     }
 
     private void setFtcPose(double x, double y, double heading) {
-        follower.setPose(new Pose(FieldFrame.pedroX(x, y), FieldFrame.pedroY(x, y), FieldFrame.pedroHeading(heading)));
+        seed = new Pose(FieldFrame.pedroX(x, y), FieldFrame.pedroY(x, y), FieldFrame.pedroHeading(heading));
+        writeSeed();
         poseSeeded = true;
         poseResetPending = true;
     }
@@ -114,6 +153,12 @@ public final class DriveAim {
      */
     public void drive(Gamepad driver) {
         if (follower == null) return;
+        if (seed != null) {
+            // Last check at PLAY, then the robot may move.
+            follower.localizer.update();
+            keepSeed(true);
+            seed = null;
+        }
         boolean reset = driver.back;
         if (reset && !lastReset && AimConfig.startPoseSet()) {
             setFtcPose(AimConfig.startX(), AimConfig.startY(), AimConfig.startHeading());

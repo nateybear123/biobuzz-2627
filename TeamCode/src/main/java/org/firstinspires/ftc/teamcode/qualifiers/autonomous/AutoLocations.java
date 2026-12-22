@@ -29,9 +29,9 @@ public final class AutoLocations {
         GARDEN_APPROACH(24, 24, 270),
         GARDEN_INTAKE(10, 9, 270),
         FLOWER1_APPROACH(26, 48, 180),
-        FLOWER1_INTAKE(11, 48, 180),
+        FLOWER1_INTAKE(9, 48, 180),
         FLOWER2_APPROACH(48, 120, 90),
-        FLOWER2_INTAKE(48, 132, 90),
+        FLOWER2_INTAKE(48, 134, 90),
         PARK(10, 108, 90);
 
         public final double x, y, headingDeg;
